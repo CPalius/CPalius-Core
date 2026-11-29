@@ -37,7 +37,7 @@ final class ReleaseChecker
     private const ERROR_KEY = 'update.core.verify_error';
 
     /** Optional private channel (a hard-to-guess name) this installation also follows. */
-    private const CHANNEL_KEY = 'update.core.channel';
+    public const CHANNEL_KEY = 'update.core.channel';
 
     /**
      * The update server: latest.json, versions.json, releases/, patches/ and
