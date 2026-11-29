@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.2.74 - 2026-11-29
+
+The extension store reads a private update channel's own signed catalogue, so a single site can receive its own modules and themes.
+
 ## 2.2.73 - 2026-11-28
 
 Fixes fresh installs stopping at the last step with "SAVEPOINT DOCTRINE_n does not exist" on MySQL and MariaDB; official Docker image.

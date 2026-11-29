@@ -80,7 +80,10 @@ final class ExtensionInstaller
         $zipUrl = ReleaseChecker::FEED.ltrim((string) ($meta['zip'] ?? ''), '/');
         $sha256 = strtolower((string) ($meta['sha256'] ?? ''));
 
-        if (!str_starts_with($zipUrl, ReleaseChecker::FEED.$type.'/') || str_contains($zipUrl, '..') || preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+        // Public packages live under <type>/, a private channel's under channels/<that channel>/<type>/ (see ExtensionCatalogue::mergeChannel).
+        $channel = \is_string($entry['channel'] ?? null) ? $entry['channel'] : '';
+        $allowed = ReleaseChecker::FEED.($channel !== '' ? 'channels/'.$channel.'/' : '').$type.'/';
+        if (!str_starts_with($zipUrl, $allowed) || str_contains($zipUrl, '..') || preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
             return $fail('The catalogue entry has no usable package address or checksum.');
         }
 

@@ -68,11 +68,73 @@ final class ExtensionCatalogue
             return 'Extension index check failed, keeping the last copy: '.$e->getMessage();
         }
 
+        // A site on a private update channel also reads that channel's own signed index (same key, its own serial):
+        // its entries replace the public ones, so a channel can ship premium or site-only modules and themes.
+        // A channel without an index is normal; a channel index that fails verification is ignored, never merged.
+        $channelNote = '';
+        $channel = $this->channel();
+        if ($channel !== '') {
+            try {
+                $client ??= $this->client();
+                $base = ReleaseChecker::FEED.'channels/'.$channel.'/extensions/';
+                $channelIndex = $this->verifier->verify(
+                    $this->fetch($client, $base.'index.json'),
+                    $this->fetch($client, $base.'index.sig'),
+                    (int) ($this->stored()['index']['channel_serial'] ?? 0) ?: null,
+                );
+                $index = self::mergeChannel($index, $channelIndex, $channel);
+                $channelNote = ' + channel '.$channel.' (serial '.(int) ($channelIndex['serial'] ?? 0).')';
+            } catch (ReleaseSecurityException $e) {
+                $channelNote = ' (channel index refused: '.$e->getMessage().')';
+            } catch (\Throwable) {
+                // no extension index on this channel
+            }
+        }
+
         $this->store(self::KEY, json_encode(['checked_at' => date(\DATE_ATOM), 'index' => $index], \JSON_THROW_ON_ERROR));
         $this->store(self::ERROR_KEY, '');
         $this->cacheScreenshots($index);
 
-        return 'Extension index updated (serial '.(int) ($index['serial'] ?? 0).').';
+        return 'Extension index updated (serial '.(int) ($index['serial'] ?? 0).')'.$channelNote.'.';
+    }
+
+    /** The private update channel this site follows ('' for stable), validated like ReleaseChecker::channel(). */
+    private function channel(): string
+    {
+        $raw = strtolower(trim((string) ($this->settingsRegistry->getRaw(ReleaseChecker::CHANNEL_KEY) ?? '')));
+
+        return preg_match('/^[a-z0-9][a-z0-9-]{5,63}$/', $raw) === 1 ? $raw : '';
+    }
+
+    /**
+     * Channel entries win over public ones of the same type and name. Package paths must stay inside the channel's
+     * own folder on the server, so a channel index cannot point a site at another channel's or the public files.
+     *
+     * @param array<string, mixed> $public
+     * @param array<string, mixed> $channelIndex
+     *
+     * @return array<string, mixed>
+     */
+    private static function mergeChannel(array $public, array $channelIndex, string $channel): array
+    {
+        $prefix = 'channels/'.$channel.'/';
+        foreach (['modules', 'themes'] as $type) {
+            foreach ((array) ($channelIndex[$type] ?? []) as $name => $entry) {
+                if (!\is_string($name) || !\is_array($entry)) {
+                    continue;
+                }
+                foreach ((array) ($entry['versions'] ?? []) as $v => $meta) {
+                    $zip = \is_array($meta) ? (string) ($meta['zip'] ?? '') : '';
+                    if ($zip !== '' && (!str_starts_with($zip, $prefix) || str_contains($zip, '..'))) {
+                        unset($entry['versions'][$v]);
+                    }
+                }
+                $public[$type][$name] = $entry + ['channel' => $channel];
+            }
+        }
+        $public['channel_serial'] = (int) ($channelIndex['serial'] ?? 0);
+
+        return $public;
     }
 
     public function refreshIfStale(int $maxAgeSeconds = 3600): void
@@ -407,7 +469,7 @@ final class ExtensionCatalogue
                 $extension = strtolower(pathinfo($path, \PATHINFO_EXTENSION));
 
                 if (!\is_string($name) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1 || preg_match('/^[a-f0-9]{64}$/', $sha) !== 1
-                    || !\in_array($extension, self::IMAGE_EXTENSIONS, true) || str_contains($path, '..') || !str_starts_with($path, $type.'/')) {
+                    || !\in_array($extension, self::IMAGE_EXTENSIONS, true) || str_contains($path, '..') || preg_match('~^(channels/[a-z0-9-]+/)?'.$type.'/~', $path) !== 1) {
                     continue;
                 }
 
