@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.2.75 - 2026-12-03
+
+Security: an expired session could stay signed in when ending it failed; sessions now always end on time, and a session lasts at most 24 hours by default.
+
 ## 2.2.74 - 2026-11-29
 
 The extension store reads a private update channel's own signed catalogue, so a single site can receive its own modules and themes.
