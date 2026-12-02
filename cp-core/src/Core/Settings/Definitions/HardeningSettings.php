@@ -401,7 +401,7 @@ use App\Core\Annotation\CpSetting;
     key: 'security.session_absolute_hours',
     label: 'aacp.security.session_absolute_hours',
     type: 'integer',
-    default: 0,
+    default: 24,
     group: 'security.session',
 )]
 #[CpSetting(

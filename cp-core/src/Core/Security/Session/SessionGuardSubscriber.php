@@ -93,16 +93,25 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
             }
 
             $reason = $this->violation($session, $request, $user);
-            if ($reason !== null) {
-                $this->terminate($session, $request, $user, $reason);
-                $event->setResponse($this->expiredResponse($request, $reason));
+        } catch (\Throwable) {
+            // Could not even read the session: nothing to judge, leave the request alone.
+            return;
+        }
 
-                return;
-            }
+        if ($reason !== null) {
+            // Fail closed: the session is ended and the visitor sent to the login page BEFORE any bookkeeping.
+            // A telemetry or registry failure used to abort terminate() inside the catch below and leave an
+            // expired session signed in.
+            $event->setResponse($this->expiredResponse($request, $reason));
+            $this->terminate($session, $request, $user, $reason);
 
+            return;
+        }
+
+        try {
             $this->stamp($session, $request, $user);
         } catch (\Throwable) {
-            // Session hardening never blocks the request path on its own failure.
+            // Stamping is bookkeeping; it never blocks the request.
         }
     }
 
@@ -171,17 +180,29 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
     {
         $sessionId = $session->getId();
 
-        $this->recorder->record(
-            SystemTelemetryLog::EVENT_SESSION_REVOKED,
-            SystemTelemetryLog::SEVERITY_WARNING,
-            35,
-            ['reason' => $reason],
-            $request,
-            $user->getId(),
-        );
+        // Invalidate first and unconditionally; everything after it is best effort.
+        try {
+            $session->invalidate();
+        } catch (\Throwable) {
+            $session->clear();
+        }
 
-        $this->registry->forget($sessionId);
-        $session->invalidate();
+        try {
+            $this->registry->forget($sessionId);
+        } catch (\Throwable) {
+        }
+
+        try {
+            $this->recorder->record(
+                SystemTelemetryLog::EVENT_SESSION_REVOKED,
+                SystemTelemetryLog::SEVERITY_WARNING,
+                35,
+                ['reason' => $reason],
+                $request,
+                $user->getId(),
+            );
+        } catch (\Throwable) {
+        }
     }
 
     private function shouldSkip(Request $request): bool
@@ -216,7 +237,11 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
 
     private function isPrivileged(User $user): bool
     {
-        $capabilities = $this->roleConfigManager->getCapabilitiesForRoles($user->getCpaliusRoles());
+        try {
+            $capabilities = $this->roleConfigManager->getCapabilitiesForRoles($user->getCpaliusRoles());
+        } catch (\Throwable) {
+            return true; // unknown role set: apply the stricter panel limit
+        }
 
         return \in_array(TwoFactorService::PRIVILEGED_CAPABILITY, $capabilities, true)
             || \in_array('*', $capabilities, true);
@@ -247,13 +272,29 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
         return str_starts_with($path, '/aacp') || str_starts_with($path, '/admin') ? '/login' : '/hesap/giris';
     }
 
+    /** Safe defaults when settings cannot be read, so a settings failure never switches the limits off. */
+    private const FALLBACK = [
+        'security.session_idle_minutes' => 60,
+        'security.session_admin_idle_minutes' => 20,
+        'security.session_absolute_hours' => 24,
+    ];
+
     private function minutes(string $key): int
     {
-        return max(0, (int) $this->settings->get($key, 0)) * 60;
+        return $this->setting($key) * 60;
     }
 
     private function hours(string $key): int
     {
-        return max(0, (int) $this->settings->get($key, 0)) * 3600;
+        return $this->setting($key) * 3600;
+    }
+
+    private function setting(string $key): int
+    {
+        try {
+            return max(0, (int) $this->settings->get($key, self::FALLBACK[$key] ?? 0));
+        } catch (\Throwable) {
+            return self::FALLBACK[$key] ?? 0;
+        }
     }
 }
