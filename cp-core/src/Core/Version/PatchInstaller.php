@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Version;
 
 use App\Core\Cache\CacheRebuildManager;
+use App\Core\Module\ContainerPreflight;
 use App\Entity\Setting;
 use App\Repository\SettingRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -61,6 +62,7 @@ final class PatchInstaller
         private readonly SettingRepository $settings,
         private readonly EntityManagerInterface $entityManager,
         private readonly ?HttpClientInterface $httpClient = null,
+        private readonly ?ContainerPreflight $preflight = null,
     ) {
         $this->fs = new Filesystem();
     }
@@ -180,6 +182,14 @@ final class PatchInstaller
                 0,
                 $e,
             );
+        }
+
+        // Pre-flight: the patched tree must still build a container. If not, the previous files come back.
+        $check = $this->preflight?->check();
+        if ($check !== null && !$check['ok']) {
+            $this->restore($backup);
+
+            throw new \RuntimeException('Patch does not build and the previous files were restored: '.ContainerPreflight::summarize($check['output']));
         }
 
         // The compiled container and the Twig cache on disk describe the code

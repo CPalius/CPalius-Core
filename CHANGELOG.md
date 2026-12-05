@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.4.0 - 2026-12-06
+
+Core never dies, for real: a module, extension or core update that does not build can no longer take the site down. Every update is compiled in a throwaway cache first and rolled back on failure, and a module that still breaks the build is switched off automatically. One numbering line for all sites.
+
 ## 2.2.75 - 2026-12-03
 
 Security: an expired session could stay signed in when ending it failed; sessions now always end on time, and a session lasts at most 24 hours by default.

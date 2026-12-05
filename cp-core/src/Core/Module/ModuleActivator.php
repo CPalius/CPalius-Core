@@ -34,6 +34,7 @@ final class ModuleActivator
         private readonly ?HomepageModeCatalog $homepageModes = null,
         private readonly ?SettingsRegistry $settings = null,
         private readonly ?ThemeRegistry $themes = null,
+        private readonly ?ModuleQuarantineStore $blocks = null,
     ) {
     }
 
@@ -66,6 +67,14 @@ final class ModuleActivator
             return ['success' => false, 'message' => sprintf('No module named "%s" was found.', $moduleNameOrDir), 'output' => null];
         }
 
+        // A module the core switched off after it broke the container build may be tried again: the dry-run below
+        // is the proof. It is un-blocked for the run and blocked again if the run fails.
+        if ($target['status'] === 'quarantined' && $target['class'] !== null && $this->blocks?->isBlocked($target['class']) === true) {
+            $wasBlocked = $this->blocks->reason($target['class']) ?? '';
+            $this->blocks->release($target['class']);
+            $target['status'] = 'inactive';
+        }
+
         if ($target['status'] === 'quarantined') {
             return [
                 'success' => false,
@@ -78,6 +87,23 @@ final class ModuleActivator
             return ['success' => true, 'message' => sprintf('"%s" is already active.', $target['name']), 'output' => null];
         }
 
+        $result = $this->activateChecked($target);
+
+        // Whatever stopped the activation, a module that was blocked stays blocked.
+        if (!$result['success'] && isset($wasBlocked) && $target['class'] !== null) {
+            $this->blocks?->block($target['class'], $wasBlocked);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array{dirName: string, name: string, version: string, class: ?string, status: string, reason: ?string} $target
+     *
+     * @return array{success: bool, message: string, output: ?string, problems?: list<string>, pending?: bool}
+     */
+    private function activateChecked(array $target): array
+    {
         $manifest = $this->manifestFor($target['dirName']);
         $moduleDir = $this->modulesDir.'/'.$target['dirName'];
         $contractProblems = ModulePackageContract::problems($moduleDir);
@@ -319,6 +345,8 @@ final class ModuleActivator
         $env = getenv();
         $process->setEnv(array_merge(\is_array($env) ? $env : [], [
             'CPALIUS_CACHE_DIR' => $this->lintCacheDir(),
+            // The dry-run must fail on a bad module, not let the Kernel heal it away and report success.
+            'CPALIUS_NO_SELFHEAL' => '1',
         ]));
         $process->run();
 
