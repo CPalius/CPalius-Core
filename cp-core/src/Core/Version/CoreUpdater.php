@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Core\Version;
 
 use App\Core\Cache\CacheRebuildManager;
+use App\Core\Module\ContainerPreflight;
+use App\Core\Module\ModuleQuarantineStore;
 use App\Core\Version\Service\AtomicUpdateInstaller;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\HttpClient;
@@ -62,6 +64,8 @@ final class CoreUpdater
         private readonly ReleaseChecker $releases,
         private readonly CacheRebuildManager $cache,
         private readonly AtomicUpdateInstaller $installer,
+        private readonly ?ContainerPreflight $preflight = null,
+        private readonly ?ModuleQuarantineStore $blocks = null,
     ) {
         $this->fs = new Filesystem();
     }
@@ -290,6 +294,35 @@ final class CoreUpdater
                 0,
                 $e,
             );
+        }
+
+        // Pre-flight: build the container from the NEW files in a throwaway cache. A core that does not build is
+        // rolled back here, while the old container is still serving. A module that only breaks against the new
+        // core is switched off (and says why in the module list); the core update itself stays.
+        if ($this->preflight !== null) {
+            $check = $this->preflight->check();
+
+            if (!$check['ok'] && $check['culprits'] !== [] && $this->blocks !== null) {
+                foreach ($check['culprits'] as $class) {
+                    $this->blocks->block($class, 'Does not build with core '.$version.': '.ContainerPreflight::summarize($check['output']));
+                }
+                $log[] = 'Modules switched off because they do not build with this core: '.implode(', ', $check['culprits']).'.';
+                $check = $this->preflight->check();
+            }
+
+            if (!$check['ok']) {
+                foreach ($check['culprits'] as $class) {
+                    $this->blocks?->release($class);
+                }
+                $this->restore($backup);
+                $this->clearMarker();
+
+                throw new \RuntimeException('The new version does not build and the previous files were restored: '.ContainerPreflight::summarize($check['output']));
+            }
+
+            if ($check['skipped']) {
+                $log[] = 'Pre-flight build check could not run on this server; the automatic module guard is the only safety net.';
+            }
         }
 
         // Only now is the tree consistent again.
