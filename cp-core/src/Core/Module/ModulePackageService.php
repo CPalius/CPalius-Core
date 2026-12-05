@@ -20,6 +20,8 @@ final class ModulePackageService
         private readonly string $modulesDir,
         private readonly ModuleActivator $moduleActivator,
         private readonly ?MalwareGuard $malwareGuard = null,
+        private readonly ?ContainerPreflight $preflight = null,
+        private readonly ?ActiveModulesFileWriter $activeModules = null,
     ) {
     }
 
@@ -78,7 +80,33 @@ final class ModulePackageService
                     ];
                 }
 
-                $filesystem->remove($targetDir);
+                // The old files are kept aside until the new ones have been proven: replacing a LIVE module with code
+                // that does not build would otherwise take the whole site down (the container is compiled from it).
+                $aside = rtrim($this->modulesDir, '/\\').'/../../cp-core/var/update/module-upload-'.$dirName.'-'.bin2hex(random_bytes(4));
+                $filesystem->mkdir(\dirname($aside));
+                $filesystem->rename($targetDir, $aside);
+                $filesystem->mkdir($this->modulesDir);
+                $filesystem->mirror($sourceDir, $targetDir);
+
+                $failure = $this->preflightFailure($targetDir);
+                if ($failure !== null) {
+                    $filesystem->remove($targetDir);
+                    $filesystem->rename($aside, $targetDir);
+
+                    return [
+                        'success' => false,
+                        'message' => sprintf('"%s" does not build with this installation; the previous version was kept. %s', $dirName, $failure),
+                        'dirName' => $dirName,
+                    ];
+                }
+
+                $filesystem->remove($aside);
+
+                return [
+                    'success' => true,
+                    'message' => sprintf('"%s" was installed under cp-content/modules.', $dirName),
+                    'dirName' => $dirName,
+                ];
             }
 
             $filesystem->mkdir($this->modulesDir);
@@ -92,6 +120,26 @@ final class ModulePackageService
         } finally {
             (new Filesystem())->remove($extractDir);
         }
+    }
+
+    /**
+     * Only a module that is already ACTIVE can break the live container; for any other the activation dry-run is
+     * the gate. Returns the reason the new files do not build, or null.
+     */
+    private function preflightFailure(string $moduleDir): ?string
+    {
+        if ($this->preflight === null || $this->activeModules === null) {
+            return null;
+        }
+
+        $class = ModuleManifest::fromDirectory($moduleDir)?->bundle;
+        if ($class === null || !\in_array($class, $this->activeModules->read(), true)) {
+            return null;
+        }
+
+        $check = $this->preflight->check();
+
+        return $check['ok'] ? null : ContainerPreflight::summarize($check['output']);
     }
 
     /**

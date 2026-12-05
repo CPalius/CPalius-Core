@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Core\Extension;
 
 use App\Core\Cache\CacheRebuildManager;
+use App\Core\Module\ContainerPreflight;
+use App\Core\Module\ModuleManifest;
 use App\Core\Module\ModulePackageContract;
+use App\Core\Module\ModuleQuarantineStore;
 use App\Core\Module\ModulePackageService;
 use App\Core\Module\ModuleRegistry;
 use App\Core\Theme\ThemePackageContract;
@@ -42,6 +45,8 @@ final class ExtensionInstaller
         private readonly DatabaseUpdateGuard $guard,
         private readonly UpdateRunner $runner,
         private readonly CacheRebuildManager $cache,
+        private readonly ContainerPreflight $preflight,
+        private readonly ModuleQuarantineStore $blocks,
     ) {
         $this->fs = new Filesystem();
     }
@@ -102,6 +107,7 @@ final class ExtensionInstaller
         $backup = $this->installer->backupDir('ext-'.$type.'-'.$name.'-'.$version);
         $ownsLock = false;
         $began = false;
+        $reblock = null; // [class, reason] of a module the core had switched off, put back if the new version fails too
 
         try {
             $this->fs->mkdir($work);
@@ -134,6 +140,21 @@ final class ExtensionInstaller
                 @unlink($this->projectDir.'/'.$stale);
             }
 
+            // Pre-flight: compile the whole container from the new files in a throwaway cache BEFORE anything
+            // irreversible (migrations, cache purge) happens. A module that does not build is never left live.
+            $moduleClass = $type === 'modules' && $isUpdate ? ModuleManifest::fromDirectory($this->projectDir.'/'.$relative)?->bundle : null;
+            if ($moduleClass !== null && $this->blocks->isBlocked($moduleClass)) {
+                $reblock = [$moduleClass, (string) $this->blocks->reason($moduleClass)];
+                $this->blocks->release($moduleClass); // judged on the new files, not on the old verdict
+            }
+            if ($guarded || $reblock !== null) {
+                $check = $this->preflight->check();
+
+                if (!$check['ok']) {
+                    throw new \RuntimeException('The new version does not build with this installation and was not kept: '.ContainerPreflight::summarize($check['output']));
+                }
+            }
+
             if ($guarded) {
                 $this->guard->advance(AtomicUpdateInstaller::STAGE_MIGRATING);
                 $result = $this->runner->migrateOnly();
@@ -148,6 +169,10 @@ final class ExtensionInstaller
                 $this->cache->afterCodeUpdate();
             }
         } catch (\Throwable $e) {
+            if ($reblock !== null) {
+                $this->blocks->block($reblock[0], $reblock[1]);
+            }
+
             if ($began && $this->guard->active()) {
                 try {
                     $this->guard->rollback($e->getMessage(), false);
