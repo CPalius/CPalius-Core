@@ -15,6 +15,9 @@ final class ModuleRegistry
     /** @var array<int, array{class: string, reason: string}> */
     private array $quarantined = [];
 
+    /** @var array<string, array{reason: string, at: string}>|null */
+    private ?array $blocked = null;
+
     public function __construct(
         private readonly string $activeModulesFile,
         private readonly string $quarantineLogFile,
@@ -31,6 +34,7 @@ final class ModuleRegistry
     public function getHealthyModuleBundles(): array
     {
         $this->quarantined = [];
+        $this->blocked = null;
 
         $declaredModules = $this->loadDeclaredModules();
         $healthy = [];
@@ -44,7 +48,10 @@ final class ModuleRegistry
             $reason = $this->validate($moduleClass);
 
             if ($reason !== null) {
-                $this->quarantine($moduleClass, $reason);
+                // An automatic block was logged once, when it happened; do not repeat it on every request.
+                if (!isset($this->blocked[$moduleClass])) {
+                    $this->quarantine($moduleClass, $reason);
+                }
                 continue;
             }
 
@@ -109,6 +116,7 @@ final class ModuleRegistry
             return [];
         }
 
+        $this->blocked = null;
         $declaredModules = $this->loadDeclaredModules();
         $modules = [];
 
@@ -203,6 +211,13 @@ final class ModuleRegistry
      */
     private function validate(string $moduleClass): ?string
     {
+        // A module the core switched off after it broke the container build stays off until a healthy
+        // version is installed or an administrator re-activates it (see ModuleQuarantineStore).
+        $this->blocked ??= (new ModuleQuarantineStore(\dirname($this->quarantineLogFile, 4)))->all();
+        if (isset($this->blocked[$moduleClass])) {
+            return 'Switched off automatically because it broke the container build: '.$this->blocked[$moduleClass]['reason'];
+        }
+
         // Checked ahead of class_exists() on purpose. A production install runs
         // composer install --optimize-autoloader, which bakes every PSR-4 class
         // into a static classmap array; that array is generated once and never

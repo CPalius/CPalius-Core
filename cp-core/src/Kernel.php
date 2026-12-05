@@ -18,6 +18,8 @@ use App\Core\Module\DependencyInjection\Compiler\ModuleContributionPass;
 use App\Core\Module\DependencyInjection\Compiler\ModuleEventListenerGuardPass;
 use App\Core\Module\DependencyInjection\Compiler\ModuleMigrationsPass;
 use App\Core\Module\ModuleEntityMappingResolver;
+use App\Core\Module\CompileFailureAttributor;
+use App\Core\Module\ModuleQuarantineStore;
 use App\Core\Module\ModuleRegistry;
 use App\Core\Resource\DependencyInjection\Compiler\ResourceRegistrationPass;
 use App\Core\Routing\PanelPaths;
@@ -191,6 +193,78 @@ class Kernel extends BaseKernel
         }
 
         $this->booted = true;
+    }
+
+    /**
+     * Core never dies: a module whose code breaks the container build (an autowiring error, a missing class in a
+     * constructor, a bad service definition) is compile-time damage no runtime guard can catch, and it would take
+     * every request down, the admin panels included. Here the failed build is attributed to the module(s) it
+     * names, those are switched off (ModuleQuarantineStore, shown as quarantined with the reason) and the build is
+     * retried, so the site comes back without them instead of staying down.
+     *
+     * Lint and pre-flight runs set CPALIUS_NO_SELFHEAL=1: they exist to FAIL on a bad module, not to hide it.
+     */
+    protected function initializeContainer(): void
+    {
+        $blockedNow = [];
+
+        for ($attempt = 0;; ++$attempt) {
+            try {
+                parent::initializeContainer();
+
+                return;
+            } catch (\Throwable $e) {
+                $healed = $attempt < 4 ? $this->blockBrokenModules($e) : [];
+
+                if ($healed === []) {
+                    // Not a module's fault (or nothing left to switch off): a real core failure stays loud, and the
+                    // blocks made while trying to heal it are withdrawn so a core bug does not cost the modules.
+                    $store = new ModuleQuarantineStore($this->getProjectDir());
+                    foreach ($blockedNow as $class) {
+                        $store->release($class);
+                    }
+
+                    throw $e;
+                }
+
+                array_push($blockedNow, ...$healed);
+                $this->initializeBundles();
+            }
+        }
+    }
+
+    /**
+     * @return list<string> the module classes switched off
+     */
+    private function blockBrokenModules(\Throwable $e): array
+    {
+        $flag = $_SERVER['CPALIUS_NO_SELFHEAL'] ?? $_ENV['CPALIUS_NO_SELFHEAL'] ?? getenv('CPALIUS_NO_SELFHEAL');
+        if ($flag === '1') {
+            return [];
+        }
+
+        $active = [];
+        foreach ($this->bundles as $bundle) {
+            if (str_starts_with($bundle::class, self::MODULE_NAMESPACE_PREFIX)) {
+                $active[] = $bundle::class;
+            }
+        }
+        if ($active === []) {
+            return [];
+        }
+
+        // An error that names no module cannot be pinned on one: the build is retried without all of them, and
+        // the blocks stay only if that makes it compile.
+        $culprits = CompileFailureAttributor::culprits($e, $active) ?: $active;
+        $store = new ModuleQuarantineStore($this->getProjectDir());
+        $reason = trim((string) strtok(preg_replace('/\x1b\[[0-9;]*m/', '', $e->getMessage()) ?? $e->getMessage(), "\n"));
+
+        foreach ($culprits as $class) {
+            $store->block($class, $reason);
+            $this->quarantineModuleAtRuntime($class, new \RuntimeException('container build failed, module switched off: '.$reason));
+        }
+
+        return array_values($culprits);
     }
 
     /**
