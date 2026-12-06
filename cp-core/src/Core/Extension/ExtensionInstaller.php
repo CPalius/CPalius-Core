@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Core\Extension;
 
+use App\Core\Addon\AddonPackageService;
+use App\Core\Addon\AddonRegistry;
 use App\Core\Cache\CacheRebuildManager;
 use App\Core\Module\ContainerPreflight;
 use App\Core\Module\ModuleManifest;
@@ -47,20 +49,23 @@ final class ExtensionInstaller
         private readonly CacheRebuildManager $cache,
         private readonly ContainerPreflight $preflight,
         private readonly ModuleQuarantineStore $blocks,
+        private readonly AddonPackageService $addonPackages,
+        private readonly AddonRegistry $addons,
     ) {
         $this->fs = new Filesystem();
     }
 
     /**
-     * @param string $type "modules" or "themes"
+     * @param string $type    "modules", "themes" or "addons"
+     * @param bool   $approve the user has reviewed the extra permissions an add-on update asks for
      *
-     * @return array{success: bool, message: string, needsApply: bool, wasUpdate: bool}
+     * @return array{success: bool, message: string, needsApply: bool, wasUpdate: bool, pending?: bool, added?: list<string>}
      */
-    public function install(string $type, string $name): array
+    public function install(string $type, string $name, bool $approve = false): array
     {
         $fail = static fn (string $message): array => ['success' => false, 'message' => $message, 'needsApply' => false, 'wasUpdate' => false];
 
-        if (!\in_array($type, ['modules', 'themes'], true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1) {
+        if (!\in_array($type, ExtensionCatalogue::TYPES, true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1) {
             return $fail('Unknown extension.');
         }
 
@@ -90,6 +95,10 @@ final class ExtensionInstaller
         $allowed = ReleaseChecker::FEED.($channel !== '' ? 'channels/'.$channel.'/' : '').$type.'/';
         if (!str_starts_with($zipUrl, $allowed) || str_contains($zipUrl, '..') || preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
             return $fail('The catalogue entry has no usable package address or checksum.');
+        }
+
+        if ($type === 'addons') {
+            return $this->installAddon($name, $version, $zipUrl, $sha256, $approve);
         }
 
         $target = $this->projectDir.'/cp-content/'.$type.'/'.$name;
@@ -196,6 +205,56 @@ final class ExtensionInstaller
             'needsApply' => $guarded,
             'wasUpdate' => $isUpdate,
         ];
+    }
+
+    /**
+     * An add-on is files the core interprets, not code in the container, so it needs no database snapshot and no
+     * container pre-flight: the same download, signed hash and contract checks as everything else, then a swap that
+     * keeps the old copy until the new one is in place. An update that asks for more permissions waits for approval.
+     *
+     * @return array{success: bool, message: string, needsApply: bool, wasUpdate: bool, pending?: bool, added?: list<string>}
+     */
+    private function installAddon(string $name, string $version, string $zipUrl, string $sha256, bool $approve): array
+    {
+        $wasUpdate = $this->addons->find($name) !== null;
+        $fail = static fn (string $message, array $extra = []): array => ['success' => false, 'message' => $message, 'needsApply' => false, 'wasUpdate' => $wasUpdate] + $extra;
+
+        @set_time_limit(0);
+        $work = $this->installer->updateDir().'/ext';
+        $zipPath = $work.'/'.$name.'-'.$version.'.zip';
+        $ownsLock = false;
+
+        try {
+            $this->fs->mkdir($work);
+            $this->download($zipUrl, $zipPath);
+
+            if (!hash_equals($sha256, (string) hash_file('sha256', $zipPath))) {
+                throw new \RuntimeException('Checksum mismatch: the package is not what the signed catalogue described.');
+            }
+
+            $this->installer->acquireLock();
+            $ownsLock = true;
+
+            $result = $this->addonPackages->installFromPath($zipPath, $name, true, true, $approve);
+            if ($result === null) {
+                throw new \RuntimeException('The package is not an add-on.');
+            }
+
+            if (!$result['success']) {
+                $detail = implode(' ', \array_slice($result['problems'] ?? [], 0, 3));
+
+                return $fail($result['message'].($detail !== '' ? ' '.$detail : ''), ($result['pending'] ?? false) ? ['pending' => true, 'added' => $result['added'] ?? []] : []);
+            }
+        } catch (\Throwable $e) {
+            return $fail($e->getMessage());
+        } finally {
+            $this->fs->remove($zipPath);
+            if ($ownsLock) {
+                $this->installer->releaseLock();
+            }
+        }
+
+        return ['success' => true, 'message' => $name.' '.$version.($wasUpdate ? ' installed.' : ' downloaded.'), 'needsApply' => false, 'wasUpdate' => $wasUpdate];
     }
 
     private function isActive(string $name): bool

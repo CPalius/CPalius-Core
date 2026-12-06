@@ -229,6 +229,8 @@
                         <span class="forum-post__edited"><i class="bi bi-pencil"></i> {{ 'forum.post.edited_by'|trans({'name': post.updatedByName}) }} — {{ post.updatedAt|date('d.m.Y H:i') }}</span>
                     {% endif %}
                 </footer>
+                {# Add-ons of the Forum module that filled this slot (sandboxed, sanitised, cached by the core). #}
+                {{ cp_addon_slot('forum.post.footer', {post_id: post.id, topic_id: topic.id, post_number: postNum, author_name: post.author ? post.author.publicDisplayName : ''}) }}
             </div>
         </article>
     {% endfor %}

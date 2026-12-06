@@ -7,6 +7,7 @@
     {% if app.request.attributes.get('_route') == 'aacp_theme_store' %}
         {% include 'aacp/_appearance_nav.html.twig' %}
     {% endif %}
+    <p class="mb-sp-sm text-fs-sm text-warning-300">{{ 'aacp.responsibility.notice'|trans }}</p>
     {% set token = csrf_token('aacp_store') %}
     <div class="space-y-sp-md">
         {% for message in app.flashes('store_ok') %}<div class="toast toast-success">{{ message }}</div>{% endfor %}
@@ -21,7 +22,7 @@
 
         <div class="flex flex-wrap items-center justify-between gap-sp-xs">
             <nav class="flex flex-wrap gap-2 text-fs-sm" aria-label="{{ 'aacp.store.header'|trans }}">
-                {% for key in ['all', 'modules', 'themes', 'updates'] %}
+                {% for key in ['all', 'modules', 'themes', 'addons', 'updates'] %}
                     <a href="{{ path('aacp_store', {type: key, show: show, q: q}) }}"
                        class="rounded-full border px-3 py-1 {{ tab == key ? '!border-primary-500 !text-primary-300' : '!border-white/10 !text-slate-300 hover:!bg-white/5' }}">
                         {{ ('aacp.store.tab.' ~ key)|trans }}{% if key == 'updates' and updateCount > 0 %} <span class="ml-1 rounded-full bg-warning-500/20 px-2 text-fs-xs !text-warning-300">{{ updateCount }}</span>{% endif %}
@@ -77,7 +78,7 @@
                     <div class="flex flex-1 flex-col p-sp-sm">
                         <div class="flex items-start justify-between gap-2">
                             <h3 class="text-fs-base font-semibold !text-slate-100">{{ e.title }}{% if e.extends %} <span class="ml-1 rounded bg-primary-500/15 px-1.5 py-0.5 text-fs-xs font-normal !text-primary-300">{{ 'aacp.store.addon_of'|trans({parent: e.extends}) }}</span>{% endif %}</h3>
-                            <span class="shrink-0 rounded border border-white/10 px-2 py-0.5 text-fs-xs !text-slate-400">{{ e.type == 'themes' ? 'aacp.store.kind.theme'|trans : 'aacp.store.kind.module'|trans }}</span>
+                            <span class="shrink-0 rounded border border-white/10 px-2 py-0.5 text-fs-xs !text-slate-400">{{ (e.type == 'themes' ? 'aacp.store.kind.theme' : (e.type == 'addons' ? 'aacp.store.kind.addon' : 'aacp.store.kind.module'))|trans }}</span>
                         </div>
                         <p class="mt-1 flex-1 text-fs-sm !text-slate-400">{{ e.summary }}</p>
 
@@ -87,6 +88,16 @@
                             {% if e.bundled %} · {{ 'aacp.store.bundled'|trans }}{% endif %}
                             {% if e.local_only %} · {{ 'aacp.store.local_only'|trans }}{% endif %}
                         </p>
+
+                        {% if e.type == 'addons' %}
+                            <p class="mt-1 text-fs-xs !text-slate-400">{{ 'aacp.store.addon_permissions'|trans }}: {{ e.permissions ? e.permissions|join(', ') : '-' }}</p>
+                            {% if e.needs_approval %}
+                                <p class="mt-1 text-fs-xs font-semibold !text-warning-300" role="alert">{{ 'aacp.store.addon_needs_approval'|trans({permissions: e.permissions_added|join(', ')}) }}</p>
+                            {% endif %}
+                            {% if e.addon_status in ['dormant', 'incompatible'] %}
+                                <p class="mt-1 text-fs-xs !text-warning-300">{{ ('aacp.addons.status.' ~ e.addon_status)|trans }}: {{ e.addon_reason }}</p>
+                            {% endif %}
+                        {% endif %}
 
                         {% if e.state == 'active' %}
                             <p class="mt-1 text-fs-xs !text-success-300">{{ 'aacp.store.state.active'|trans }}</p>
@@ -115,11 +126,12 @@
                                 {% if not e.free %}
                                     <span class="text-fs-sm !text-slate-400">{{ 'aacp.store.paid'|trans }}</span>
                                 {% elseif e.compatible %}
-                                    <form method="post" action="{{ path('aacp_store_install') }}" data-confirm="{{ (e.status == 'update' ? 'aacp.store.confirm_update' : 'aacp.store.confirm_install')|trans({name: e.title})|e('html_attr') }}">
+                                    <form method="post" action="{{ path('aacp_store_install') }}" data-confirm="{{ (e.needs_approval|default(false) ? 'aacp.store.confirm_approve' : (e.status == 'update' ? 'aacp.store.confirm_update' : 'aacp.store.confirm_install'))|trans({name: e.title, permissions: (e.permissions_added|default([]))|join(', ')})|e('html_attr') }}">
                                         <input type="hidden" name="_token" value="{{ token }}">
+                                        {% if e.needs_approval|default(false) %}<input type="hidden" name="approve" value="1">{% endif %}
                                         <input type="hidden" name="type" value="{{ e.type }}">
                                         <input type="hidden" name="name" value="{{ e.name }}">
-                                        <button type="submit" class="btn btn-primary btn-sm">{{ (e.status == 'update' ? 'aacp.store.update' : 'aacp.store.install')|trans }}</button>
+                                        <button type="submit" class="btn btn-primary btn-sm">{{ (e.needs_approval|default(false) ? 'aacp.store.approve_update' : (e.status == 'update' ? 'aacp.store.update' : 'aacp.store.install'))|trans }}</button>
                                     </form>
                                 {% endif %}
                             {% endif %}
@@ -151,6 +163,21 @@
                                                 <button type="submit" class="btn btn-danger btn-sm w-full">{{ 'aacp.store.delete_confirm'|trans }}</button>
                                             </form>
                                         </details>
+                                    {% endif %}
+                                {% elseif e.type == 'addons' %}
+                                    {% if e.addon_status not in ['dormant', 'incompatible'] %}
+                                        <form method="post" action="{{ path('aacp_store_action') }}">
+                                            <input type="hidden" name="_token" value="{{ token }}">
+                                            <input type="hidden" name="type" value="addons"><input type="hidden" name="name" value="{{ e.name }}"><input type="hidden" name="action" value="{{ e.state == 'active' ? 'deactivate' : 'activate' }}"><input type="hidden" name="back" value="addons">
+                                            <button type="submit" class="btn btn-secondary btn-sm">{{ (e.state == 'active' ? 'aacp.addons.disable' : 'aacp.addons.enable')|trans }}</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if e.state != 'active' %}
+                                        <form method="post" action="{{ path('aacp_store_action') }}" data-confirm="{{ 'aacp.store.confirm_delete_theme'|trans({name: e.title})|e('html_attr') }}">
+                                            <input type="hidden" name="_token" value="{{ token }}">
+                                            <input type="hidden" name="type" value="addons"><input type="hidden" name="name" value="{{ e.name }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="back" value="addons">
+                                            <button type="submit" class="btn btn-secondary btn-sm !text-danger-300">{{ 'aacp.store.delete'|trans }}</button>
+                                        </form>
                                     {% endif %}
                                 {% else %}
                                     {% if e.state == 'active' %}
