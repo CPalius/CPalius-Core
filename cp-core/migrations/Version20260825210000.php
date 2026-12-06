@@ -17,6 +17,12 @@ final class Version20260825210000 extends AbstractMigration
         return 'Adds the Forum link (/tr/forum) to menus.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql("INSERT INTO menu_items (menu_id, parent_id, label, locale, url, node_id, sort_order, open_in_new_tab)

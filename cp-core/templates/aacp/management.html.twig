@@ -23,6 +23,12 @@
             </div>
         {% endif %}
 
+        {% if app.request.query.get('mail_oauth') == 'connected' %}
+            <div class="rounded-lg border border-success-500/30 bg-success-500/10 px-sp-sm py-3 text-fs-sm !text-success-300">
+                {{ 'aacp.system_settings.mail.oauth_connected_ok'|trans }}
+            </div>
+        {% endif %}
+
         {% if app.request.query.get('mail_sent') %}
             <div class="rounded-lg border border-success-500/30 bg-success-500/10 px-sp-sm py-3 text-fs-sm !text-success-300">
                 {{ 'aacp.system_settings.mail.sent'|trans }}
@@ -35,6 +41,10 @@
                     {{ 'aacp.system_settings.mail.error_invalid'|trans }}
                 {% elseif app.request.query.get('mail_error') == 'not_configured' %}
                     {{ 'aacp.system_settings.mail.error_not_configured'|trans }}
+                {% elseif app.request.query.get('mail_error') == 'oauth_client' %}
+                    {{ 'aacp.system_settings.mail.oauth_error_client'|trans }}
+                {% elseif app.request.query.get('mail_error') == 'oauth_failed' %}
+                    {{ 'aacp.system_settings.mail.oauth_error_failed'|trans }}
                 {% else %}
                     {{ 'aacp.system_settings.mail.error_send_failed'|trans }}
                 {% endif %}
@@ -288,6 +298,43 @@
                                             rowClass: values['security.captcha_provider'] != 'hcaptcha' ? 'hidden' : '',
                                             captchaRow: 'hcaptcha',
                                         } %}
+                                    {% elseif activeTab == 'email' %}
+                                        {# SMTP fields only for the SMTP method; client id/secret + connect only for an account. #}
+                                        {% set mailMode = setting.key starts with 'mail.smtp_' or setting.key == 'mail.from_email' ? 'smtp'
+                                            : (setting.key starts with 'mail.oauth_client' ? 'oauth' : '') %}
+                                        {% set usesOAuth = values['mail.oauth_provider'] in ['google', 'yandex'] %}
+                                        {% include 'aacp/partials/_system_setting_row.html.twig' with {
+                                            setting: setting,
+                                            value: values[setting.key],
+                                            mailMode: mailMode,
+                                            rowClass: (mailMode == 'smtp' and usesOAuth) or (mailMode == 'oauth' and not usesOAuth) ? 'hidden' : '',
+                                        } %}
+                                        {% if setting.key == 'mail.oauth_client_secret' %}
+                                            <tr data-mail-mode="oauth" class="{{ usesOAuth ? '' : 'hidden' }}">
+                                                <td class="align-top !text-slate-200">
+                                                    <span class="block font-medium">{{ 'aacp.system_settings.mail.oauth_title'|trans }}</span>
+                                                    <span class="mt-1 block text-fs-xs !text-slate-500">{{ 'aacp.system_settings.mail.oauth_desc'|trans }}</span>
+                                                </td>
+                                                <td class="align-top space-y-3">
+                                                    {% if mailOAuth.email %}
+                                                        <div class="flex flex-wrap items-center gap-3">
+                                                            <span class="text-fs-sm !text-success-300">{{ 'aacp.system_settings.mail.oauth_connected_as'|trans({email: mailOAuth.email}) }}</span>
+                                                            <button type="submit" formaction="{{ path('aacp_mail_oauth_disconnect') }}" class="btn btn-secondary">{{ 'aacp.system_settings.mail.oauth_disconnect'|trans }}</button>
+                                                        </div>
+                                                    {% endif %}
+                                                    <button type="submit" formaction="{{ path('aacp_mail_oauth_connect') }}" class="btn btn-primary" data-mail-connect
+                                                            data-label-google="{{ 'aacp.system_settings.mail.oauth_connect_google'|trans }}"
+                                                            data-label-yandex="{{ 'aacp.system_settings.mail.oauth_connect_yandex'|trans }}">
+                                                        {{ ('aacp.system_settings.mail.oauth_connect_' ~ (values['mail.oauth_provider'] == 'yandex' ? 'yandex' : 'google'))|trans }}
+                                                    </button>
+                                                    <div>
+                                                        <label class="form-label !text-slate-400" for="oauth-redirect">{{ 'aacp.system_settings.mail.oauth_redirect'|trans }}</label>
+                                                        <input type="text" id="oauth-redirect" readonly value="{{ mailOAuth.redirectUri }}"
+                                                               class="form-control !border-white/10 !bg-dark-1 !text-slate-100">
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        {% endif %}
                                     {% else %}
                                         {% include 'aacp/partials/_system_setting_row.html.twig' with {
                                             setting: setting,

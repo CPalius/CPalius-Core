@@ -12,6 +12,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\Transport;
+use Symfony\Component\Mailer\Transport\Smtp\Auth\XOAuth2Authenticator;
+use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
@@ -30,6 +32,7 @@ final class CpMailerService
         private readonly MessageBusInterface $messageBus,
         private readonly EntityManagerInterface $entityManager,
         private readonly MailLogRepository $mailLogs,
+        private readonly MailOAuth $oauth,
     ) {
     }
 
@@ -42,6 +45,10 @@ final class CpMailerService
     {
         if (!$this->isEnabled()) {
             return false;
+        }
+
+        if ($this->oauth->provider() !== '') {
+            return $this->oauth->isConnected();
         }
 
         $host = trim((string) ($this->settingsRegistry->get('mail.smtp_host') ?? ''));
@@ -96,7 +103,8 @@ final class CpMailerService
         $log = $this->resolveLog($mailLogId, $to, $subject, $htmlBody, $textBody);
 
         try {
-            $fromEmail = (string) $this->settingsRegistry->get('mail.from_email');
+            // Gmail and Yandex reject a From that is not the authenticated account.
+            $fromEmail = $this->oauth->provider() !== '' ? $this->oauth->email() : (string) $this->settingsRegistry->get('mail.from_email');
             $fromName = trim((string) ($this->settingsRegistry->get('mail.from_name') ?? ''));
 
             $email = (new Email())
@@ -193,6 +201,15 @@ final class CpMailerService
 
     private function createTransport(): Transport\TransportInterface
     {
+        if ($this->oauth->provider() !== '') {
+            $transport = new EsmtpTransport($this->oauth->smtpHost(), 465, true);
+            $transport->setUsername($this->oauth->email());
+            $transport->setPassword($this->oauth->accessToken());
+            $transport->setAuthenticators([new XOAuth2Authenticator()]);
+
+            return $transport;
+        }
+
         return Transport::fromDsn($this->buildDsn());
     }
 

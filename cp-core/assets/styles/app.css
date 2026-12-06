@@ -158,6 +158,13 @@
     .sidebar.active .sidebar-logo {
         @apply justify-center px-2;
     }
+    /* Collapsed menu (desktop): swap the wide logo for the square mark. */
+    .sidebar.active .sidebar-logo-full {
+        @apply xl:hidden;
+    }
+    .sidebar.active .sidebar-logo-mark {
+        @apply xl:block;
+    }
     .sidebar.active .sidebar-logo > div,
     .sidebar.active .sidebar-meta,
     .sidebar.active .sidebar-menu-group-title,

@@ -31,7 +31,7 @@ final class AdminMenuRuntime implements RuntimeExtensionInterface
      * Returned as a plain array rather than the service, so a template cannot
      * reach past the three values it is entitled to.
      *
-     * @return array{active: bool, brandText: ?string, brandKey: ?string, subtitleKey: ?string, homeRoute: ?string, logoUrl: ?string}
+     * @return array{active: bool, brandText: ?string, brandKey: ?string, subtitleKey: ?string, homeRoute: ?string, logoUrl: ?string, faviconUrl: ?string}
      */
     public function studioShell(): array
     {
@@ -44,6 +44,7 @@ final class AdminMenuRuntime implements RuntimeExtensionInterface
             'subtitleKey' => $this->studioShell->subtitleKey(),
             'homeRoute' => $this->studioShell->homeRoute(),
             'logoUrl' => $this->studioShell->logoUrl(),
+            'faviconUrl' => $this->studioShell->faviconUrl(),
         ];
     }
 

@@ -12,7 +12,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Hybrid task provider: DB (cp_cron_jobs), #[CpCronJob], and Hooks/cron.{job_name}.php.
- * Code jobs stay in-memory (Law 3.1); last-run is not persisted for the code track.
+ * Code jobs stay in-memory (Law 3.1); their last run is kept in cp_cron_last_runs (CronRunLog).
  */
 final class CronManager
 {
@@ -28,6 +28,7 @@ final class CronManager
         private readonly array $cronDefinitions,
         private readonly CronOverrideStore $overrides,
         private readonly CronLock $lock,
+        private readonly CronRunLog $runLog,
     ) {
     }
 
@@ -45,6 +46,7 @@ final class CronManager
         }
 
         $overrides = $this->overrides->all();
+        $lastRuns = $this->runLog->all();
 
         foreach ($this->cronDefinitions as $definition) {
             $override = $overrides[$definition['jobName']] ?? null;
@@ -60,6 +62,9 @@ final class CronManager
                 declaredExpression: $definition['schedule'],
                 active: $override['active'] ?? true,
             );
+            if (isset($lastRuns[$definition['jobName']])) {
+                $tasks[array_key_last($tasks)] = end($tasks)->withLastRunAt($lastRuns[$definition['jobName']]['at']);
+            }
         }
 
         return $tasks;
@@ -106,10 +111,14 @@ final class CronManager
             CronLock::jobLockName($jobName),
             function () use ($definition, $jobName): string {
                 try {
-                    return $definition['sourceType'] === 'attribute'
+                    $result = $definition['sourceType'] === 'attribute'
                         ? $this->runAttributeTask($definition)
                         : $this->runFlatFileTask($definition);
+                    $this->runLog->record($jobName, true, $result);
+
+                    return $result;
                 } catch (\Throwable $e) {
+                    $this->runLog->record($jobName, false, $e->getMessage());
                     $this->quarantineTaskFailure($jobName, $e);
 
                     throw new \RuntimeException(sprintf('Error while running job "%s": %s', $jobName, $e->getMessage()), previous: $e);

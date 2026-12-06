@@ -27,6 +27,29 @@ final class CronExpressionEvaluator
     }
 
     /**
+     * Was a slot of $expression passed after $lastRun (and up to $now)? This is what lets the server cron fire every
+     * 5 or 15 minutes, or miss a tick, without losing jobs: "15 3 * * *" still runs on the first sweep after 03:15.
+     * Without a known last run only the last hour counts, so a fresh install does not fire every daily job at once.
+     * The look-back is capped at 8 days (covers weekly jobs); at most ~11.5k minute checks per job.
+     */
+    public function isDueSince(string $expression, ?\DateTimeImmutable $lastRun, \DateTimeImmutable $now): bool
+    {
+        $now = $now->setTime((int) $now->format('G'), (int) $now->format('i'));
+        $floor = $now->modify('-8 days');
+        $from = $lastRun === null ? $now->modify('-59 minutes') : $lastRun->setTime((int) $lastRun->format('G'), (int) $lastRun->format('i'))->modify('+1 minute');
+        if ($from < $floor) {
+            $from = $floor;
+        }
+        for ($t = $now; $t >= $from; $t = $t->modify('-1 minute')) {
+            if ($this->isDue($expression, $t)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Syntax-only check of a 5-field expression for AACP form validation (not date matching).
      */
     public function isValidExpression(string $expression): bool

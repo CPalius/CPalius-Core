@@ -14,6 +14,12 @@ final class Version20260827220000 extends AbstractMigration
         return 'Forum notifications and user reputation tables (MegaforBB-style).';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE forum_notifications (

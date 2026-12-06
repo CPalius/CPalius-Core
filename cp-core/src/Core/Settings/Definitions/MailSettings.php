@@ -17,6 +17,32 @@ use App\Core\Annotation\CpSetting;
     group: 'mail',
 )]
 #[CpSetting(
+    key: 'mail.oauth_provider',
+    label: 'aacp.system_settings.mail.oauth_provider',
+    type: 'select',
+    default: 'none',
+    variants: [
+        'none' => 'aacp.system_settings.mail.oauth_none',
+        'google' => 'aacp.system_settings.mail.oauth_google',
+        'yandex' => 'aacp.system_settings.mail.oauth_yandex',
+    ],
+    group: 'mail',
+)]
+#[CpSetting(
+    key: 'mail.oauth_client_id',
+    label: 'aacp.system_settings.mail.oauth_client_id',
+    type: 'text',
+    default: '',
+    group: 'mail',
+)]
+#[CpSetting(
+    key: 'mail.oauth_client_secret',
+    label: 'aacp.system_settings.mail.oauth_client_secret',
+    type: 'password',
+    default: '',
+    group: 'mail',
+)]
+#[CpSetting(
     key: 'mail.smtp_host',
     label: 'aacp.system_settings.mail.smtp_host',
     type: 'text',
