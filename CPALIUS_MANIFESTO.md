@@ -233,7 +233,7 @@ Law 9.1: Three layers, one direction. The core knows modules and themes. A modul
 
 Law 9.2: An add-on is data the core interprets, not code in the container. It never takes part in container compilation, registers no routes, tables or kernel events of its own, and cannot import core internals. In this core version an add-on package ("class": "declarative") holds only templates, styles, translations, settings and a permission list; PHP and JavaScript are refused. The classes "signed-code" (reviewed PHP behind the add-on gateway) and "isolated" (separate process) are part of the manifest format and are refused until their runtime exists.
 
-Law 9.3: A parent carries its add-ons. When a parent module is switched off, blocked or broken, its add-ons are dormant: they are reported, they do not run, and they are not logged on every request. A parent cannot be deactivated while an add-on that needs it is active.
+Law 9.3: A parent carries its add-ons. When a parent module is switched off, blocked or broken, its add-ons are dormant: they are reported, they do not run, and they are not logged on every request. A declarative add-on simply goes dormant; a module-grade add-on (a module with "extends", such as Messages) additionally keeps its parent from being deactivated while it is active. Deleting a parent module deletes its add-ons with it.
 
 Law 9.4: Containment is by the shape of the package, not by trust. A hostile add-on may spoil the module it is plugged into at worst; it has no code path to the core. Third-party PHP never runs in the request process unsigned. Install, update and removal are all-or-nothing and reversible (previous copy kept until the new one is in place).
 

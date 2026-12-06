@@ -119,6 +119,39 @@ final class AddonRegistry
         return $manifest?->extensionPoints;
     }
 
+    public function parentVersion(string $parent): ?string
+    {
+        return preg_match(AddonPackageContract::NAME_PATTERN, $parent) === 1
+            ? ModuleManifest::fromDirectory($this->projectDir.'/cp-content/modules/'.$parent)?->version
+            : null;
+    }
+
+    /**
+     * Permissions of an installed add-on, or null when it is not installed.
+     *
+     * @return list<string>|null
+     */
+    public function installedPermissions(string $parent, string $name): ?array
+    {
+        return AddonManifest::fromDirectory($this->addonsDir().'/'.$parent.'/'.$name)?->permissions;
+    }
+
+    /** Removes every add-on of a module that is being deleted (Law 9.1: a parent carries its add-ons). */
+    public function removeParent(string $parent): void
+    {
+        if (preg_match(AddonPackageContract::NAME_PATTERN, $parent) !== 1 || !is_dir($this->addonsDir().'/'.$parent)) {
+            return;
+        }
+
+        foreach (scandir($this->addonsDir().'/'.$parent) ?: [] as $name) {
+            if ($name !== '.' && $name !== '..') {
+                $this->forget($parent, $name);
+            }
+        }
+
+        (new \Symfony\Component\Filesystem\Filesystem())->remove($this->addonsDir().'/'.$parent);
+    }
+
     public function parentInstalled(string $parent): bool
     {
         return preg_match(AddonPackageContract::NAME_PATTERN, $parent) === 1

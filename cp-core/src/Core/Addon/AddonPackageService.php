@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Addon;
 
 use App\Core\Malware\MalwareGuard;
+use App\Core\Module\ModuleDependencyChecker;
 use App\Core\Module\ModulePackageContract;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -21,6 +22,8 @@ final class AddonPackageService
     public function __construct(
         private readonly AddonRegistry $registry,
         private readonly ?MalwareGuard $malwareGuard = null,
+        private readonly ?ModuleDependencyChecker $versions = null,
+        private readonly string $coreVersion = '',
     ) {
     }
 
@@ -130,6 +133,7 @@ final class AddonPackageService
         }
 
         $problems = AddonPackageContract::problems($sourceDir, $this->registry->parentExtensionPoints($manifest->parent));
+        $problems = [...$problems, ...$this->versionProblems($manifest)];
         if ($problems === [] && $this->malwareGuard !== null) {
             $problems = MalwareGuard::describe($this->malwareGuard->blockingFindingsForDirectory($sourceDir, 'addon_upload'));
         }
@@ -144,6 +148,11 @@ final class AddonPackageService
             return $this->fail(sprintf('"%s" is already installed. Enable overwrite to replace it.', $manifest->name));
         }
 
+        // An update that asks for more than the version the user switched on must not run unseen: it goes back to
+        // "disabled" until the user enables it again and sees the new permission list.
+        $previous = $this->registry->installedPermissions($manifest->parent, $manifest->name);
+        $widened = $previous !== null && array_diff($manifest->permissions, $previous) !== [];
+
         if (is_dir($target)) {
             // The previous copy stays until the new one is in place; a failed mirror puts it back.
             $aside = $target.'.old-'.bin2hex(random_bytes(4));
@@ -157,6 +166,9 @@ final class AddonPackageService
                 return $this->fail('The add-on could not be installed; the previous version was kept.');
             }
             $filesystem->remove($aside);
+            if ($widened) {
+                $this->registry->setEnabled($manifest->parent, $manifest->name, false);
+            }
         } else {
             $filesystem->mkdir(\dirname($target));
             $filesystem->mirror($sourceDir, $target);
@@ -164,10 +176,31 @@ final class AddonPackageService
 
         return [
             'success' => true,
-            'message' => sprintf('"%s" was installed for %s. It stays switched off until you enable it.', $manifest->name, $manifest->parent),
+            'message' => sprintf('"%s" was installed for %s. %s', $manifest->name, $manifest->parent, $widened ? 'It asks for new permissions, so it was switched off: review them and enable it again.' : ($previous !== null ? 'It keeps its on/off state.' : 'A new add-on stays switched off until you enable it.')),
             'parent' => $manifest->parent,
             'name' => $manifest->name,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function versionProblems(AddonManifest $manifest): array
+    {
+        if ($this->versions === null) {
+            return [];
+        }
+
+        $problems = [];
+        $parentVersion = $this->registry->parentVersion($manifest->parent);
+        if ($parentVersion !== null && !$this->versions->satisfies($parentVersion, $manifest->parentVersion)) {
+            $problems[] = sprintf('Needs %s %s, but version %s is installed.', $manifest->parent, $manifest->parentVersion, $parentVersion);
+        }
+        if ($manifest->coreVersion !== null && $this->coreVersion !== '' && !$this->versions->satisfies($this->coreVersion, $manifest->coreVersion)) {
+            $problems[] = sprintf('Needs CPalius core %s, but %s is installed.', $manifest->coreVersion, $this->coreVersion);
+        }
+
+        return $problems;
     }
 
     /**
