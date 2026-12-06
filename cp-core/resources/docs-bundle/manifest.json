@@ -1,7 +1,0 @@
-{
-    "id": "20261013e",
-    "versions": [
-        {"label": "2.2", "file": "cpalius-belgeler.zip", "locale": "tr", "latest": true, "prune_under": "yayin-ve-surum/surum-gunlugu"},
-        {"label": "moduller", "file": "modul-dokumanlari.zip", "locale": "tr"}
-    ]
-}
