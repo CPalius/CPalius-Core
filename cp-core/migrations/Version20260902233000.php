@@ -17,6 +17,12 @@ final class Version20260902233000 extends AbstractMigration
         return 'Adds forum node lock/sort settings and prefix-section availability matrix.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql("ALTER TABLE forum_sections

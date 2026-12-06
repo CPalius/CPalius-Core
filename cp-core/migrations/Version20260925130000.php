@@ -26,6 +26,12 @@ final class Version20260925130000 extends AbstractMigration
         return 'Creates cp_visitor_daily_stats, cp_visitor_hourly_stats and cp_visitor_daily_seen_ips for aggregated visitor counting, separate from cp_system_telemetry_logs.';
     }
 
+    /** The VisitorStats module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\VisitorStats\VisitorStatsModule::class), 'VisitorStats module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'

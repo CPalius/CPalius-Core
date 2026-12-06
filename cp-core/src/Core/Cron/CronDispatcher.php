@@ -26,6 +26,7 @@ final class CronDispatcher
         private readonly CronCommandProcessFactory $cronCommandProcessFactory,
         private readonly EntityManagerInterface $entityManager,
         private readonly CronLock $lock,
+        private readonly CronRunLog $runLog,
     ) {
     }
 
@@ -71,7 +72,8 @@ final class CronDispatcher
                     return false;
                 }
 
-                return $this->cronExpressionEvaluator->isDue($task->getCronExpression(), $now);
+                // Catch up: due when a slot passed since the last run, not only when this minute matches.
+                return $this->cronExpressionEvaluator->isDueSince($task->getCronExpression(), $task->getLastRunAt(), $now);
             },
         );
 
@@ -149,6 +151,11 @@ final class CronDispatcher
     {
         $process = $this->cronCommandProcessFactory->create('cp:cron:run-virtual', $job->getJobName());
         $process->run();
+        if (!$process->isSuccessful()) {
+            // The subprocess records its own runs, but not one that never booted (wrong PHP, composer platform
+            // check): without this the panel would keep saying "never run" with no hint why.
+            $this->runLog->record($job->getJobName(), false, trim($process->getErrorOutput().' '.$process->getOutput()) ?: 'exit '.$process->getExitCode());
+        }
 
         return [
             'jobName' => $job->getJobName(),

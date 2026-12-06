@@ -211,7 +211,7 @@ aacp.store.flash.theme_in_use: "The active theme and the default theme cannot be
 aacp.version.channel.title: "Private update channel"
 aacp.version.channel.placeholder: "Channel name (leave empty for stable)"
 aacp.version.channel.save: "Save"
-aacp.version.channel.hint: "For installations that receive early builds from the publisher. Releases are still signed and checked; the newer of stable and the channel is offered. Switching channel forgets the last known release."
+aacp.version.channel.hint: "A private channel delivers extra modules and themes chosen for this site (read from the channel's own signed catalogue). The core always comes from the stable line, the same for every site."
 aacp.version.channel.invalid: "The channel name must be 6-64 characters: lowercase letters, digits and hyphens."
 aacp.version.channel.saved: "Channel saved and checked."
 aacp.version.channel.cleared: "Back on the stable channel."

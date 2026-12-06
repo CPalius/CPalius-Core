@@ -162,7 +162,8 @@ final class SecurityHeaderPolicy
             'default-src' => ["'self'"],
             'base-uri' => ["'self'"],
             'object-src' => ["'none'"],
-            'form-action' => ["'self'"],
+            // A payment module whose bank page wants a signed form POSTed to it (NestPay 3D Pay Hosting) names that host here.
+            'form-action' => array_merge(["'self'"], $this->provided('form-action')),
             'frame-ancestors' => $this->tokens($this->frameAncestors()),
             'script-src' => array_merge($scriptSrc, $this->extra('security.csp_script_src'), $this->provided('script-src')),
             // Inline style stays allowed in every mode: themes and Twig components

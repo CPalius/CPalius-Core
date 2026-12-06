@@ -18,6 +18,12 @@ final class Version20260906120000 extends AbstractMigration
         return 'Adds translation_group_id and UNIQUE(translation_group_id, locale) on roadmap_entries.';
     }
 
+    /** The Roadmap module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Roadmap\RoadmapModule::class), 'Roadmap module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql("ALTER TABLE roadmap_entries ADD translation_group_id BINARY(16) DEFAULT NULL COMMENT '(DC2Type:uuid)'");
