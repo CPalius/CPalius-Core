@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Core\Addon;
 
 use App\Core\Malware\MalwareGuard;
-use App\Core\Module\ModuleDependencyChecker;
 use App\Core\Module\ModulePackageContract;
+use App\Core\Version\CpVersion;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * ZIP in, folder out for add-ons (Law 9). Installs only under cp-content/addons/<Parent>/<Name>, only for a parent
- * module that is already installed, and only after the contract and the malware screen pass. Nothing here writes
- * into cp-core, into the parent module, or into the container: an add-on can never change how the site builds.
+ * module that is already installed, and only after the contract, the version check and the malware screen pass.
+ * Nothing here writes into cp-core, into the parent module, or into the container: an add-on can never change how
+ * the site builds. The same path serves a manual upload and the store (signed index, hash already verified).
  */
 final class AddonPackageService
 {
@@ -21,9 +22,9 @@ final class AddonPackageService
 
     public function __construct(
         private readonly AddonRegistry $registry,
+        private readonly AddonSlotIndex $slots,
+        private readonly AddonSlotRenderer $renderer,
         private readonly ?MalwareGuard $malwareGuard = null,
-        private readonly ?ModuleDependencyChecker $versions = null,
-        private readonly string $coreVersion = '',
     ) {
     }
 
@@ -35,21 +36,40 @@ final class AddonPackageService
      */
     public function installFromUpload(UploadedFile $file, bool $overwrite = false): ?array
     {
-        if (!$file->isValid() || !class_exists(\ZipArchive::class) || !str_ends_with(strtolower((string) $file->getClientOriginalName()), '.zip')) {
+        if (!$file->isValid() || !str_ends_with(strtolower((string) $file->getClientOriginalName()), '.zip')) {
+            return null;
+        }
+
+        return $this->installFromPath($file->getPathname(), null, $overwrite);
+    }
+
+    /**
+     * @param string|null $expectName the add-on the caller believes the archive holds (the store passes the catalogue name)
+     * @param bool        $fromStore  the archive came from the signed index: an update that asks for more permissions
+     *                                waits for the user's approval instead of being applied or silently switched off
+     * @param bool        $approved   the user has seen the new permission list and agreed
+     *
+     * @return array{success: bool, message: string, parent?: string, name?: string, problems?: list<string>, pending?: bool, added?: list<string>}|null null when the archive is not an add-on package
+     */
+    public function installFromPath(string $zipPath, ?string $expectName, bool $overwrite, bool $fromStore = false, bool $approved = false): ?array
+    {
+        if (!class_exists(\ZipArchive::class)) {
             return null;
         }
 
         $zip = new \ZipArchive();
-        if ($zip->open($file->getPathname()) !== true) {
+        if ($zip->open($zipPath) !== true) {
             return null;
         }
+
+        $extractDir = null;
 
         try {
             if ($this->manifestEntry($zip) === null) {
                 return null;
             }
 
-            if ($file->getSize() !== false && $file->getSize() > self::MAX_ZIP_BYTES) {
+            if (is_file($zipPath) && filesize($zipPath) > self::MAX_ZIP_BYTES) {
                 return $this->fail('The add-on ZIP must be 8 MB or smaller.');
             }
 
@@ -59,24 +79,23 @@ final class AddonPackageService
             }
 
             $extractDir = sys_get_temp_dir().'/cpalius-addon-'.bin2hex(random_bytes(8));
-            try {
-                if (!@mkdir($extractDir, 0775, true) && !is_dir($extractDir)) {
-                    return $this->fail('Temporary extract directory could not be created.');
-                }
-                if (!$zip->extractTo($extractDir.'/raw')) {
-                    return $this->fail('The ZIP archive could not be extracted.');
-                }
-                $zip->close();
-
-                return $this->installDirectory($this->locateRoot($extractDir.'/raw'), $overwrite, $extractDir);
-            } finally {
-                (new Filesystem())->remove($extractDir);
+            if (!@mkdir($extractDir, 0775, true) && !is_dir($extractDir)) {
+                return $this->fail('Temporary extract directory could not be created.');
             }
+            if (!$zip->extractTo($extractDir.'/raw')) {
+                return $this->fail('The ZIP archive could not be extracted.');
+            }
+            $zip->close();
+
+            return $this->installDirectory($this->locateRoot($extractDir.'/raw'), $overwrite, $extractDir, $expectName, $fromStore, $approved);
         } finally {
             try {
                 $zip->close();
             } catch (\Throwable) {
                 // Already closed after extraction.
+            }
+            if ($extractDir !== null) {
+                (new Filesystem())->remove($extractDir);
             }
         }
     }
@@ -101,14 +120,15 @@ final class AddonPackageService
         if (is_dir($this->registry->addonsDir().'/'.$parent) && (scandir($this->registry->addonsDir().'/'.$parent) ?: []) === ['.', '..']) {
             $filesystem->remove($this->registry->addonsDir().'/'.$parent);
         }
+        $this->slots->invalidate();
 
         return ['success' => true, 'message' => sprintf('"%s" was deleted.', $name)];
     }
 
     /**
-     * @return array{success: bool, message: string, parent?: string, name?: string, problems?: list<string>}
+     * @return array{success: bool, message: string, parent?: string, name?: string, problems?: list<string>, pending?: bool, added?: list<string>}
      */
-    private function installDirectory(?string $sourceDir, bool $overwrite, string $extractDir): array
+    private function installDirectory(?string $sourceDir, bool $overwrite, string $extractDir, ?string $expectName, bool $fromStore, bool $approved): array
     {
         if ($sourceDir === null) {
             return $this->fail('The ZIP archive does not contain an addon.json file.');
@@ -117,6 +137,10 @@ final class AddonPackageService
         $manifest = AddonManifest::fromDirectory($sourceDir);
         if ($manifest === null) {
             return $this->fail('addon.json is missing or invalid.');
+        }
+
+        if ($expectName !== null && $manifest->name !== $expectName) {
+            return $this->fail('The package contains a different add-on than the catalogue said.');
         }
 
         // The contract wants the directory to carry the add-on's name; the unpacked folder may not.
@@ -134,6 +158,9 @@ final class AddonPackageService
 
         $problems = AddonPackageContract::problems($sourceDir, $this->registry->parentExtensionPoints($manifest->parent));
         $problems = [...$problems, ...$this->versionProblems($manifest)];
+        if ($problems === []) {
+            $problems = $this->renderer->check($sourceDir, $manifest->extensionPoints);
+        }
         if ($problems === [] && $this->malwareGuard !== null) {
             $problems = MalwareGuard::describe($this->malwareGuard->blockingFindingsForDirectory($sourceDir, 'addon_upload'));
         }
@@ -148,10 +175,20 @@ final class AddonPackageService
             return $this->fail(sprintf('"%s" is already installed. Enable overwrite to replace it.', $manifest->name));
         }
 
-        // An update that asks for more than the version the user switched on must not run unseen: it goes back to
-        // "disabled" until the user enables it again and sees the new permission list.
+        // An update that asks for more than the user switched on must not run unseen. From the store it waits for
+        // an explicit approval and the old version keeps running; from a manual upload it comes in switched off.
         $previous = $this->registry->installedPermissions($manifest->parent, $manifest->name);
-        $widened = $previous !== null && array_diff($manifest->permissions, $previous) !== [];
+        $added = $previous === null ? [] : array_values(array_diff($manifest->permissions, $previous));
+        if ($added !== [] && $fromStore && !$approved) {
+            return [
+                'success' => false,
+                'pending' => true,
+                'added' => $added,
+                'message' => sprintf('"%s" asks for new permissions (%s). Review them and approve the update.', $manifest->name, implode(', ', $added)),
+                'parent' => $manifest->parent,
+                'name' => $manifest->name,
+            ];
+        }
 
         if (is_dir($target)) {
             // The previous copy stays until the new one is in place; a failed mirror puts it back.
@@ -159,24 +196,30 @@ final class AddonPackageService
             $filesystem->rename($target, $aside);
             try {
                 $filesystem->mirror($sourceDir, $target);
-            } catch (\Throwable $e) {
+            } catch (\Throwable) {
                 $filesystem->remove($target);
                 $filesystem->rename($aside, $target);
 
                 return $this->fail('The add-on could not be installed; the previous version was kept.');
             }
             $filesystem->remove($aside);
-            if ($widened) {
+            if ($added !== [] && !$fromStore) {
                 $this->registry->setEnabled($manifest->parent, $manifest->name, false);
             }
         } else {
             $filesystem->mkdir(\dirname($target));
             $filesystem->mirror($sourceDir, $target);
         }
+        $this->slots->invalidate();
+        $this->renderer->warm($manifest->parent, $manifest->name);
+
+        $message = $previous === null
+            ? 'A new add-on stays switched off until you enable it.'
+            : ($added !== [] && !$fromStore ? 'It asks for new permissions, so it was switched off: review them and enable it again.' : 'It keeps its on/off state.');
 
         return [
             'success' => true,
-            'message' => sprintf('"%s" was installed for %s. %s', $manifest->name, $manifest->parent, $widened ? 'It asks for new permissions, so it was switched off: review them and enable it again.' : ($previous !== null ? 'It keeps its on/off state.' : 'A new add-on stays switched off until you enable it.')),
+            'message' => sprintf('"%s" was installed for %s. %s', $manifest->name, $manifest->parent, $message),
             'parent' => $manifest->parent,
             'name' => $manifest->name,
         ];
@@ -187,17 +230,13 @@ final class AddonPackageService
      */
     private function versionProblems(AddonManifest $manifest): array
     {
-        if ($this->versions === null) {
-            return [];
-        }
-
         $problems = [];
         $parentVersion = $this->registry->parentVersion($manifest->parent);
-        if ($parentVersion !== null && !$this->versions->satisfies($parentVersion, $manifest->parentVersion)) {
-            $problems[] = sprintf('Needs %s %s, but version %s is installed.', $manifest->parent, $manifest->parentVersion, $parentVersion);
+        if (!AddonRegistry::fits($parentVersion, $manifest->parentVersion)) {
+            $problems[] = sprintf('Needs %s %s, but version %s is installed.', $manifest->parent, $manifest->parentVersion, $parentVersion ?? '-');
         }
-        if ($manifest->coreVersion !== null && $this->coreVersion !== '' && !$this->versions->satisfies($this->coreVersion, $manifest->coreVersion)) {
-            $problems[] = sprintf('Needs CPalius core %s, but %s is installed.', $manifest->coreVersion, $this->coreVersion);
+        if ($manifest->coreVersion !== null && !AddonRegistry::fits(CpVersion::VERSION, $manifest->coreVersion)) {
+            $problems[] = sprintf('Needs CPalius core %s, but %s is installed.', $manifest->coreVersion, CpVersion::VERSION);
         }
 
         return $problems;
@@ -252,7 +291,7 @@ final class AddonPackageService
             return $extractDir;
         }
 
-        foreach (scandir($extractDir) ?: [] as $entry) {
+        foreach (is_dir($extractDir) ? (scandir($extractDir) ?: []) : [] as $entry) {
             if ($entry !== '.' && $entry !== '..' && is_file($extractDir.'/'.$entry.'/addon.json')) {
                 return $extractDir.'/'.$entry;
             }

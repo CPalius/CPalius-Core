@@ -34,7 +34,9 @@ final class AddonPackageContract
         'attribute_call' => '/\battribute\s*\(/',
         'dump' => '/\bdump\s*\(/',
         'sandbox_tag' => '/\{%-?\s*(?:sandbox|apply\s+raw)\b/',
-        'script_tag' => '/<\s*script\b|\bon[a-z]{3,}\s*=|javascript\s*:/i',
+        'active_html' => '/<\s*(?:script|iframe|object|embed|link|meta|base|style|form|frame|frameset|applet)\b|\bon[a-z]{3,}\s*=|javascript\s*:|data\s*:\s*text\/html/i',
+        // A range such as 1..99999999 would let a template spin the server.
+        'range_operator' => '/\{[{%][^}]*\.\.[^}]*[}%]\}/',
         // Templates are self-contained: nothing may pull in another template (the core's or a module's) or run code.
         'template_tag' => '/\{%-?\s*(?:include|extends|embed|import|from|use|do|flush|autoescape|cache|guard)\b/',
         'template_function' => '/\b(?:include|source|parent|block|template_from_string)\s*\(/',
@@ -75,6 +77,9 @@ final class AddonPackageContract
         }
         if (preg_match(self::NAME_PATTERN, $manifest->parent) !== 1) {
             $problems[] = 'addon.json "parent" is required: an add-on is always written for one module, never for the core.';
+        }
+        if ($manifest->parent !== '' && !str_starts_with($manifest->name, $manifest->parent)) {
+            $problems[] = sprintf('The add-on name must start with its module name (e.g. %sPolls), so names never collide.', $manifest->parent);
         }
         if (!\in_array($manifest->class, AddonManifest::CLASSES, true)) {
             $problems[] = 'addon.json "class" must be one of: '.implode(', ', AddonManifest::CLASSES).'.';
@@ -153,6 +158,17 @@ final class AddonPackageContract
                     if (preg_match($pattern, $contents) === 1) {
                         $problems[] = sprintf('%s: template construct refused (%s).', $relative, $rule);
                     }
+                }
+
+                // Loops over parent data multiply: more than two levels deep could keep the server busy.
+                $depth = $deepest = 0;
+                preg_match_all('/\{%-?\s*(end)?for\b/', $contents, $loops);
+                foreach ($loops[1] as $closing) {
+                    $depth += $closing === 'end' ? -1 : 1;
+                    $deepest = max($deepest, $depth);
+                }
+                if ($deepest > 2) {
+                    $problems[] = sprintf('%s: loops may be nested two levels deep at most.', $relative);
                 }
             } elseif ($extension === 'svg' && preg_match('/<\s*script\b|\bon[a-z]{3,}\s*=|javascript\s*:|<\s*foreignObject\b/i', $contents) === 1) {
                 $problems[] = sprintf('%s: SVG with active content is refused.', $relative);
