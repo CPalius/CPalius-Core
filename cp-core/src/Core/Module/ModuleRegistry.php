@@ -58,9 +58,29 @@ final class ModuleRegistry
             $healthy[] = $moduleClass;
         }
 
+        // An add-on never runs without its parent (Law 9.2): when the parent is switched off, blocked or
+        // broken, the add-on goes dormant with it instead of working against a half-present host.
+        // Only when something failed to load: on the normal path every declared module is healthy, so no parent
+        // can be missing and this boot (it runs on every request) reads no manifest at all.
+        $dormant = [];
+        $failed = $this->quarantined !== [] || \count($healthy) !== \count($declaredModules);
+        $healthy = !$failed ? $healthy : array_values(array_filter($healthy, function (string $moduleClass) use ($healthy, &$dormant): bool {
+            $parent = $this->parentBundleOf($moduleClass);
+            if ($parent === null || \in_array($parent, $healthy, true)) {
+                return true;
+            }
+
+            $dormant[] = ['class' => $moduleClass, 'reason' => 'Add-on is dormant: its parent module is not running.'];
+
+            return false;
+        }));
+
         if ($this->quarantined !== []) {
             $this->flushQuarantineLog();
         }
+
+        // Reported, but not written to the log on every request: it is a consequence of the parent's state.
+        array_push($this->quarantined, ...$dormant);
 
         return $healthy;
     }
@@ -178,6 +198,14 @@ final class ModuleRegistry
             ];
         }
 
+        $parent = $isDeclared ? $this->parentBundleOf($moduleClass) : null;
+        if ($parent !== null && !\in_array($parent, $declaredModules, true)) {
+            return $base + [
+                'status' => 'quarantined',
+                'reason' => 'Add-on is dormant: its parent module is not running.',
+            ];
+        }
+
         return $base + [
             'status' => $isDeclared ? 'active' : 'inactive',
             'reason' => null,
@@ -260,6 +288,26 @@ final class ModuleRegistry
         }
 
         return null;
+    }
+
+    /**
+     * Bundle class of the module this one is an add-on of, or null for a stand-alone module.
+     */
+    private function parentBundleOf(string $moduleClass): ?string
+    {
+        if ($this->modulesDir === null) {
+            return null;
+        }
+
+        $relativePath = $this->classToRelativeFilePath($moduleClass);
+        if ($relativePath === null) {
+            return null;
+        }
+
+        $dirName = explode('/', $relativePath)[0];
+        $parent = ModuleManifest::fromDirectory($this->modulesDir.'/'.$dirName)?->extends ?? '';
+
+        return $parent !== '' ? 'Modules\\'.$parent.'\\'.$parent.'Module' : null;
     }
 
     /**

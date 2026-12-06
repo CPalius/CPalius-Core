@@ -15,6 +15,7 @@ final class ModuleManifest
      * @param array<string, string> $conflicts module dir name => version constraint
      * @param list<string>          $provides  free-form capability tags other modules may require
      * @param string                $extends   dir name of the module this one is an add-on of ("" = stand-alone); the parent is also required
+     * @param list<string>          $extensionPoints hook points / extension points this module publishes for its add-ons
      */
     public function __construct(
         public readonly string $dirName,
@@ -28,6 +29,7 @@ final class ModuleManifest
         public readonly array $conflicts = [],
         public readonly array $provides = [],
         public readonly string $extends = '',
+        public readonly array $extensionPoints = [],
     ) {
     }
 
@@ -81,6 +83,7 @@ final class ModuleManifest
             conflicts: self::constraintMap($data['conflicts'] ?? null),
             provides: self::stringList($data['provides'] ?? null),
             extends: $extends,
+            extensionPoints: self::stringList($data['extension_points'] ?? null),
         );
     }
 
@@ -100,6 +103,7 @@ final class ModuleManifest
             'conflicts' => $this->conflicts,
             'provides' => $this->provides,
             'extends' => $this->extends,
+            'extension_points' => $this->extensionPoints,
         ];
     }
 
