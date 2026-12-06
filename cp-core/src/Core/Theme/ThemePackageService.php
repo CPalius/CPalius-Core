@@ -26,6 +26,31 @@ final class ThemePackageService
     }
 
     /**
+     * Removes an installed theme with its published assets. The theme in use and the default theme stay: the site
+     * must always have something to render with (core never dies).
+     *
+     * @return array{success: bool, message: string}
+     */
+    public function delete(string $dirName, string $activeDirName): array
+    {
+        if (preg_match('/^[A-Za-z0-9_-]+$/', $dirName) !== 1) {
+            return ['success' => false, 'message' => 'Invalid theme directory name.'];
+        }
+        if ($dirName === $activeDirName || $dirName === ThemeRegistry::FALLBACK_THEME) {
+            return ['success' => false, 'message' => 'in_use'];
+        }
+
+        $dir = rtrim($this->themesDir, '/\\').'/'.$dirName;
+        if (!is_dir($dir)) {
+            return ['success' => false, 'message' => 'Theme not found.'];
+        }
+
+        (new Filesystem())->remove([$dir, \dirname($this->themesDir, 2).'/public/themes/'.$dirName]);
+
+        return ['success' => true, 'message' => 'ok'];
+    }
+
+    /**
      * @return array{success: bool, message: string, dirName: ?string, problems?: list<string>}
      */
     public function installFromUpload(UploadedFile $file, bool $overwrite = false): array
