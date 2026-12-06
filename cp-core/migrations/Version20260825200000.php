@@ -18,6 +18,12 @@ final class Version20260825200000 extends AbstractMigration
         return 'Creates Forum module tables.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql(<<<'SQL'

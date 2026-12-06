@@ -17,6 +17,12 @@ final class Version20260906150000 extends AbstractMigration
         return 'Creates forum_presence if missing and adds topic_id for currently-reading presence.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $schemaManager = $this->connection->createSchemaManager();

@@ -6,6 +6,7 @@ namespace App\Controller\Admin;
 
 use App\Core\Annotation\CpAdminMenu;
 use App\Core\Mail\CpMailerService;
+use App\Core\Mail\MailOAuth;
 use App\Core\Settings\SettingsRegistry;
 use App\Core\Settings\SystemSettingsService;
 use App\Repository\LocaleRepository;
@@ -16,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -38,6 +40,8 @@ final class AACPPlaceholderController
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
         private readonly LocaleRepository $localeRepository,
         private readonly TranslatorInterface $translator,
+        private readonly MailOAuth $mailOAuth,
+        private readonly UrlGeneratorInterface $urlGenerator,
     ) {
     }
 
@@ -79,6 +83,12 @@ final class AACPPlaceholderController
             'csrf_token' => $this->csrfTokenManager->getToken(SystemSettingsService::CSRF_TOKEN_ID)->getValue(),
             'locales_csrf_token' => $this->csrfTokenManager->getToken('aacp_locales')->getValue(),
             'mailConfigured' => $this->mailerService->canSend(),
+            'mailOAuth' => [
+                'provider' => $this->mailOAuth->provider(),
+                'hasClient' => $this->mailOAuth->hasClient(),
+                'email' => $this->mailOAuth->email(),
+                'redirectUri' => $activeTab === 'email' ? $this->oauthRedirectUri() : '',
+            ],
         ]);
 
         return new Response($html);
@@ -144,5 +154,68 @@ final class AACPPlaceholderController
         }
 
         return new RedirectResponse('/aacp/advanced/management?tab='.$tab.'&mail_sent=1');
+    }
+
+    /** Saves the Email form (method, client id/secret) and sends the operator to the provider's consent screen. */
+    #[Route('/aacp/advanced/management/mail-oauth/connect', name: 'aacp_mail_oauth_connect', methods: ['POST'])]
+    #[IsGranted('system.aacp.access')]
+    public function mailOAuthConnect(Request $request): RedirectResponse
+    {
+        $this->assertToken($request);
+        $invalidKey = $this->systemSettingsService->updateTab('email', $request->request->all('settings'), $this->settingsRegistry, $this->settingRepository, $this->entityManager);
+        if ($invalidKey !== null) {
+            return new RedirectResponse('/aacp/advanced/management?tab=email&invalid_setting='.urlencode($invalidKey));
+        }
+        if (!$this->mailOAuth->hasClient()) {
+            return new RedirectResponse('/aacp/advanced/management?tab=email&mail_error=oauth_client');
+        }
+
+        $state = bin2hex(random_bytes(16));
+        $request->getSession()->set('mail_oauth_state', $state);
+
+        return new RedirectResponse($this->mailOAuth->authorizationUrl($this->oauthRedirectUri(), $state));
+    }
+
+    /** The provider sends the operator back here after approval (or refusal). */
+    #[Route('/aacp/advanced/management/mail-oauth/callback', name: 'aacp_mail_oauth_callback', methods: ['GET'])]
+    #[IsGranted('system.aacp.access')]
+    public function mailOAuthCallback(Request $request): RedirectResponse
+    {
+        $expected = (string) $request->getSession()->remove('mail_oauth_state');
+        $code = (string) $request->query->get('code', '');
+
+        if ($expected === '' || !hash_equals($expected, (string) $request->query->get('state', '')) || $code === '') {
+            return new RedirectResponse('/aacp/advanced/management?tab=email&mail_error=oauth_failed');
+        }
+
+        try {
+            $this->mailOAuth->connect($code, $this->oauthRedirectUri());
+        } catch (\Throwable) {
+            return new RedirectResponse('/aacp/advanced/management?tab=email&mail_error=oauth_failed');
+        }
+
+        return new RedirectResponse('/aacp/advanced/management?tab=email&mail_oauth=connected');
+    }
+
+    #[Route('/aacp/advanced/management/mail-oauth/disconnect', name: 'aacp_mail_oauth_disconnect', methods: ['POST'])]
+    #[IsGranted('system.aacp.access')]
+    public function mailOAuthDisconnect(Request $request): RedirectResponse
+    {
+        $this->assertToken($request);
+        $this->mailOAuth->disconnect();
+
+        return new RedirectResponse('/aacp/advanced/management?tab=email');
+    }
+
+    private function oauthRedirectUri(): string
+    {
+        return $this->urlGenerator->generate('aacp_mail_oauth_callback', [], UrlGeneratorInterface::ABSOLUTE_URL);
+    }
+
+    private function assertToken(Request $request): void
+    {
+        if (!$this->csrfTokenManager->isTokenValid(new CsrfToken(SystemSettingsService::CSRF_TOKEN_ID, (string) $request->request->get('_token')))) {
+            throw new BadRequestHttpException($this->translator->trans('aacp.system.invalid_csrf'));
+        }
     }
 }

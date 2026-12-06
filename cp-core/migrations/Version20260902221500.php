@@ -19,6 +19,12 @@ final class Version20260902221500 extends AbstractMigration
         return 'Adds CPalius Forum Engine-aligned columns to forum nodes, threads, posts and prefixes.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql("ALTER TABLE forum_sections

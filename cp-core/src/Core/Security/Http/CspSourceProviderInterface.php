@@ -12,7 +12,7 @@ namespace App\Core\Security\Http;
 interface CspSourceProviderInterface
 {
     /**
-     * @return array<string, list<string>> directive name (script-src, img-src, connect-src, frame-src) => sources
+     * @return array<string, list<string>> directive name (script-src, img-src, connect-src, frame-src, form-action) => sources
      */
     public function cspSources(): array;
 }
