@@ -7,6 +7,7 @@
     {% if app.request.attributes.get('_route') == 'aacp_theme_store' %}
         {% include 'aacp/_appearance_nav.html.twig' %}
     {% endif %}
+    <p class="mb-sp-sm text-fs-sm text-warning-300">{{ 'aacp.responsibility.notice'|trans }}</p>
     {% set token = csrf_token('aacp_store') %}
     <div class="space-y-sp-md">
         {% for message in app.flashes('store_ok') %}<div class="toast toast-success">{{ message }}</div>{% endfor %}
