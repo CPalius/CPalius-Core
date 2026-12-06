@@ -66,6 +66,10 @@ Out of scope:
 - self-XSS, missing headers with no demonstrated impact, and automated scanner
   output without a working proof of concept.
 
+## Modules, add-ons and themes
+
+Modules, add-ons and themes are written by third parties. CPalius runs a simple automatic screen when one is installed (package contract, malware rules, signature where the source signs) and the core isolates and rolls back what it can, but nobody can inspect everything a third party ships. You are responsible for what you install: use sources you trust and keep a backup.
+
 ## Verifying your own installation
 
 The core ships a posture auditor. It inspects how requests are actually

@@ -18,6 +18,8 @@
             <div class="toast toast-success">{{ 'aacp.modules.notice.purged'|trans }}</div>
         {% elseif notice == 'deleted' %}
             <div class="toast toast-success">{{ 'aacp.modules.notice.deleted'|trans }}</div>
+        {% elseif notice in ['addon_uploaded', 'addon_toggled', 'addon_deleted'] %}
+            <div class="toast toast-success">{{ ('aacp.addons.notice.' ~ notice)|trans }}</div>
         {% elseif notice == 'updated' %}
             <div class="toast toast-success">{{ 'aacp.modules.notice.updated'|trans }}</div>
         {% endif %}
@@ -38,6 +40,7 @@
 
         <twig:cp:card title="{{ 'aacp.modules.upload.header'|trans }}">
             <p class="mb-sp-sm text-fs-sm text-slate-400">{{ 'aacp.modules.upload.help'|trans }}</p>
+            <p class="mb-sp-sm text-fs-sm text-warning-300">{{ 'aacp.responsibility.notice'|trans }}</p>
             <form method="post" action="{{ path('aacp_module_upload') }}" enctype="multipart/form-data" class="flex flex-col gap-3 md:flex-row md:items-end">
                 <input type="hidden" name="_token" value="{{ csrf_token }}">
                 <input type="hidden" name="_redirect" value="{{ path('aacp_modules') }}">
@@ -126,5 +129,49 @@
                 </twig:block>
             </twig:cp:table>
         </twig:cp:card>
-    </div>
+
+        <twig:cp:card title="{{ 'aacp.addons.header'|trans }}" padded="{{ false }}">
+            <p class="px-sp-md pt-sp-md text-fs-sm text-slate-400">{{ 'aacp.addons.help'|trans }}</p>
+            {% if addons is empty %}
+                <p class="px-sp-md py-sp-md text-fs-sm text-slate-400">{{ 'aacp.addons.empty'|trans }}</p>
+            {% else %}
+                <table class="w-full text-start text-fs-sm">
+                    <thead>
+                        <tr class="text-slate-400">
+                            <th class="px-sp-md py-2 text-start">{{ 'aacp.modules.column.name'|trans }}</th>
+                            <th class="px-sp-md py-2 text-start">{{ 'aacp.addons.column.parent'|trans }}</th>
+                            <th class="px-sp-md py-2 text-start">{{ 'aacp.modules.column.version'|trans }}</th>
+                            <th class="px-sp-md py-2 text-start">{{ 'aacp.addons.column.permissions'|trans }}</th>
+                            <th class="px-sp-md py-2 text-start">{{ 'aacp.modules.column.status'|trans }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for addon in addons %}
+                            <tr class="border-t border-white/5">
+                                <td class="px-sp-md py-2">{{ addon.name }}</td>
+                                <td class="px-sp-md py-2">{{ addon.parent }}</td>
+                                <td class="px-sp-md py-2">{{ addon.version }}</td>
+                                <td class="px-sp-md py-2 text-slate-400">{{ addon.permissions ? addon.permissions|join(', ') : '-' }}</td>
+                                <td class="px-sp-md py-2">{{ ('aacp.addons.status.' ~ addon.status)|trans }}{% if addon.reason %} <span class="text-slate-400">({{ addon.reason }})</span>{% endif %}</td>
+                                <td class="px-sp-md py-2 text-end">
+                                    {% if addon.status != 'dormant' %}
+                                        <form method="post" action="{{ path('aacp_addon_toggle', {parent: addon.parent, name: addon.name}) }}" class="inline">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <button type="submit" class="text-fs-xs font-medium !text-primary-400">{{ (addon.status == 'enabled' ? 'aacp.addons.disable' : 'aacp.addons.enable')|trans }}</button>
+                                        </form>
+                                    {% endif %}
+                                    {% if addon.status != 'enabled' %}
+                                        <form method="post" action="{{ path('aacp_addon_delete', {parent: addon.parent, name: addon.name}) }}" class="inline" data-confirm="{{ 'aacp.modules.delete_confirm'|trans|e('html_attr') }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                            <button type="submit" class="text-fs-xs font-medium !text-danger-400">{{ 'aacp.modules.delete'|trans }}</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </twig:cp:card>    </div>
 {% endblock %}
