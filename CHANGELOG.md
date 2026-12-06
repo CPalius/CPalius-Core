@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.6.0 - 2026-12-06
+
+Core, module, add-on: an add-on now belongs to exactly one module and can only plug into the extension points that module publishes. Add-ons are installed from the Modules screen, screened on upload, kept switched off until you enable them, and go dormant with their module. Security first, performance second is now a written core rule, and every install screen says that you are responsible for what you install.
+
 ## 2.5.0 - 2026-12-06
 
 One core line for every site: the core always comes from the stable feed and private channels carry modules and themes only. Brings the former fork's core features into the main line: send mail through a Google or Yandex account (OAuth), one cron entry that runs everything at any interval with a run log, captcha-aware CSP and a Studio sidebar that shows the logo or favicon.
