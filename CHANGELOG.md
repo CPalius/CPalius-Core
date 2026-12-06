@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.5.0 - 2026-12-06
+
+One core line for every site: the core always comes from the stable feed and private channels carry modules and themes only. Brings the former fork's core features into the main line: send mail through a Google or Yandex account (OAuth), one cron entry that runs everything at any interval with a run log, captcha-aware CSP and a Studio sidebar that shows the logo or favicon.
+
 ## 2.4.0 - 2026-12-06
 
 Core never dies, for real: a module, extension or core update that does not build can no longer take the site down. Every update is compiled in a throwaway cache first and rolled back on failure, and a module that still breaks the build is switched off automatically. One numbering line for all sites.

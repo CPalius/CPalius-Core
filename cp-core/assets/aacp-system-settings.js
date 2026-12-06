@@ -23,6 +23,22 @@ export function initAacpSystemSettings(root) {
         syncCaptchaFields();
     }
 
+    // Email: SMTP server fields for the SMTP method, client id/secret + "Connect with …" for a Google/Yandex account.
+    const mailMethod = root.querySelector('[name="settings[mail.oauth_provider]"]');
+    if (mailMethod) {
+        const connect = root.querySelector('[data-mail-connect]');
+        const syncMailFields = () => {
+            const oauth = mailMethod.value === 'google' || mailMethod.value === 'yandex';
+            root.querySelectorAll('[data-mail-mode="smtp"]').forEach((row) => row.classList.toggle('hidden', oauth));
+            root.querySelectorAll('[data-mail-mode="oauth"]').forEach((row) => row.classList.toggle('hidden', !oauth));
+            if (connect && oauth) {
+                connect.textContent = connect.dataset[mailMethod.value === 'yandex' ? 'labelYandex' : 'labelGoogle'];
+            }
+        };
+        mailMethod.addEventListener('change', syncMailFields);
+        syncMailFields();
+    }
+
     const localesRoot = root.querySelector('[data-locales-root]');
     if (!localesRoot) {
         return;

@@ -17,6 +17,12 @@ final class Version20260827140000 extends AbstractMigration
         return 'Restores deleted forum section/category records and reattaches orphaned boards.';
     }
 
+    /** The Forum module owns these tables (its own installer creates them); a site without it skips this step. */
+    public function preUp(Schema $schema): void
+    {
+        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\Forum\ForumModule::class), 'Forum module is not active.');
+    }
+
     public function up(Schema $schema): void
     {
         // General Forum (pub) — root division

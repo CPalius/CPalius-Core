@@ -334,46 +334,10 @@ final class ReleaseChecker
      */
     private function fetch(): array
     {
-        $channel = $this->channel();
-
-        if ($channel === '') {
-            return $this->fetchFeed(self::SOURCE);
-        }
-
-        // A site on a channel build is legitimately ahead of stable, so stable that is merely older than the running
-        // version must not sink the check. Forged, unsigned or expired stable manifests still fail (see below).
-        $best = null;
-        $stableError = null;
-
-        try {
-            $best = $this->fetchFeed(self::SOURCE);
-        } catch (ReleaseSecurityException $e) {
-            if (!str_contains($e->getMessage(), 'possible rollback attack')) {
-                throw $e;
-            }
-            $stableError = $e;
-        }
-
-        // A private channel can only be ahead of stable, never behind: the higher signed version wins.
-        try {
-            $other = $this->fetchFeed(self::FEED.'channels/'.$channel.'/latest.json');
-
-            if ($best === null || version_compare($other['version'], $best['version'], '>')) {
-                $best = $other;
-            }
-        } catch (ReleaseSecurityException $e) {
-            // Same allowance the other way round: stable moving past an idle channel must not sink the check.
-            if ($best === null || !str_contains($e->getMessage(), 'possible rollback attack')) {
-                throw $e;
-            }
-        } catch (\Throwable $e) {
-            // A channel that is unreachable or does not exist yet leaves the stable result in place.
-            if ($best === null) {
-                throw $stableError ?? $e;
-            }
-        }
-
-        return $best;
+        // One core line for every site: the core always comes from the stable feed. A private channel carries
+        // modules and themes only (ExtensionCatalogue reads its own signed index), so a channel can never hold a
+        // site on a core number the stable line does not know.
+        return $this->fetchFeed(self::SOURCE);
     }
 
     /**
@@ -387,8 +351,7 @@ final class ReleaseChecker
     }
 
     /**
-     * Switches channel. The stored release is forgotten on purpose: the anti-rollback memory must
-     * not compare a stable feed against a version first seen on another channel.
+     * Switches the private channel (modules and themes only).
      */
     public function changeChannel(string $channel): bool
     {
@@ -398,8 +361,8 @@ final class ReleaseChecker
             return false;
         }
 
+        // The core no longer depends on the channel, so the stored core release (and its anti-rollback memory) stays.
         $this->store(self::CHANNEL_KEY, $channel);
-        $this->store(self::KEY, '');
         $this->store(self::ERROR_KEY, '');
 
         return true;

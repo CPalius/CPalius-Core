@@ -3,7 +3,8 @@
 #}
 <tr class="{{ rowClass|default('') }}"
     data-setting-key="{{ setting.key }}"
-    {% if captchaRow is defined and captchaRow %}data-captcha-{{ captchaRow }}-row{% endif %}>
+    {% if captchaRow is defined and captchaRow %}data-captcha-{{ captchaRow }}-row{% endif %}
+    {% if mailMode is defined and mailMode %}data-mail-mode="{{ mailMode }}"{% endif %}>
     <td class="align-top !text-slate-200 w-[34%] min-w-[200px] max-w-[320px]">
         <span class="block font-medium">{{ setting.label|trans }}</span>
         {% if setting.type == 'password' %}

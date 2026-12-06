@@ -43,6 +43,9 @@ final class CronExecuteController
             return new JsonResponse(['error' => 'Unauthorized', 'hint' => self::USAGE], Response::HTTP_UNAUTHORIZED);
         }
 
+        // A sweep can outlast the caller's patience (Cloudflare cuts at 100 s, curl may time out): finish anyway.
+        ignore_user_abort(true);
+        @set_time_limit(0);
         $results = $this->cronDispatcher->runDueTasks();
 
         return new JsonResponse([

@@ -99,6 +99,14 @@ final class StudioShell
         return $this->isActive() ? $this->brandingSupplier()?->logoUrl() : null;
     }
 
+    /** Small square mark for the collapsed sidebar; optional on the supplier, so older modules need no change. */
+    public function faviconUrl(): ?string
+    {
+        $supplier = $this->isActive() ? $this->brandingSupplier() : null;
+
+        return $supplier !== null && method_exists($supplier, 'faviconUrl') ? $supplier->faviconUrl() : null;
+    }
+
     /**
      * Whether a Studio menu item survives the takeover.
      *

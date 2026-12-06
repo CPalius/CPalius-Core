@@ -39,7 +39,7 @@ final class MessengerConsumeTask
         }
 
         $process = new Process([
-            $this->phpBinary(),
+            \App\Core\Cron\CronCommandProcessFactory::phpBinary(),
             $console,
             'messenger:consume',
             'async',
@@ -60,14 +60,5 @@ final class MessengerConsumeTask
             self::MESSAGE_LIMIT,
             $out !== '' ? mb_substr($out, 0, 200) : 'ok',
         );
-    }
-
-    private function phpBinary(): string
-    {
-        if (\defined('PHP_BINARY') && \is_string(PHP_BINARY) && PHP_BINARY !== '') {
-            return PHP_BINARY;
-        }
-
-        return 'php';
     }
 }

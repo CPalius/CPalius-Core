@@ -50,11 +50,17 @@
                 </button>
 
                 <a class="sidebar-logo" href="{{ path(studioShell.homeRoute ?? 'admin_dashboard') }}">
-                    {% if studioShell.logoUrl %}
-                        <img src="{{ studioShell.logoUrl }}" alt="{{ shellBrand }}" class="h-6 w-auto shrink-0">
-                    {% else %}
+                    {# A module brand: the logo alone while the menu is open, the favicon (or the logo) when it is collapsed,
+                       and the name only when it has neither, so the name never sits next to a logo that already says it. #}
+                    {% if studioShell.logoUrl or studioShell.faviconUrl %}
+                        {% if studioShell.logoUrl %}
+                            <img src="{{ studioShell.logoUrl }}" alt="{{ shellBrand }}" class="sidebar-logo-full h-8 w-auto max-w-[180px] shrink-0 object-contain">
+                        {% endif %}
+                        <img src="{{ studioShell.faviconUrl ?: studioShell.logoUrl }}" alt="{{ shellBrand }}" class="sidebar-logo-mark h-8 w-8 shrink-0 object-contain{{ studioShell.logoUrl ? ' hidden' : '' }}">
+                    {% elseif not studioShell.active %}
                         <img src="/CPalius.png" alt="{{ shellBrand ?? 'CPalius' }}" class="h-6 w-auto shrink-0">
                     {% endif %}
+                    {% if not (studioShell.logoUrl or studioShell.faviconUrl) %}
                     <div class="leading-tight">
                         <p class="text-fs-sm font-semibold text-neutral-900">
                             {{ shellBrand ?? 'studio.layout.brand.name'|trans }}
@@ -63,6 +69,7 @@
                             {{ studioShell.subtitleKey ? studioShell.subtitleKey|trans : 'studio.layout.brand.subtitle'|trans }}
                         </p>
                     </div>
+                    {% endif %}
                 </a>
 
                 <nav class="sidebar-menu-area">
