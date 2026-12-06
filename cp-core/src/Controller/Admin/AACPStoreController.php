@@ -6,6 +6,9 @@ namespace App\Controller\Admin;
 
 use App\Core\Security\Reauth\RequiresRecentAuth;
 use App\Core\Annotation\CpAdminMenu;
+use App\Core\Addon\AddonPackageService;
+use App\Core\Addon\AddonRegistry;
+use App\Core\Addon\AddonSlotIndex;
 use App\Core\Cache\CacheRebuildManager;
 use App\Core\Extension\ExtensionCatalogue;
 use App\Core\Extension\ExtensionInstaller;
@@ -40,6 +43,9 @@ final class AACPStoreController extends AbstractController
         private readonly ModuleActivator $moduleActivator,
         private readonly ModulePackageService $modulePackages,
         private readonly ThemeRegistry $themes,
+        private readonly AddonRegistry $addonRegistry,
+        private readonly AddonPackageService $addonPackages,
+        private readonly AddonSlotIndex $addonSlots,
         private readonly CacheRebuildManager $cache,
         private readonly TranslatorInterface $translator,
         #[Autowire('%kernel.project_dir%')]
@@ -66,14 +72,15 @@ final class AACPStoreController extends AbstractController
     {
         $this->catalogue->refreshIfStale();
 
-        $tab = \in_array($request->query->getString('type'), ['all', 'modules', 'themes', 'updates'], true) ? $request->query->getString('type') : $defaultTab;
+        $tab = \in_array($request->query->getString('type'), ['all', 'modules', 'themes', 'addons', 'updates'], true) ? $request->query->getString('type') : $defaultTab;
         $show = \in_array($request->query->getString('show'), ['all', 'installed', 'available'], true) ? $request->query->getString('show') : 'all';
         $q = mb_strtolower(trim($request->query->getString('q')));
 
         $entries = match ($tab) {
             'modules' => $this->catalogue->entries('modules'),
             'themes' => $this->catalogue->entries('themes'),
-            default => array_merge($this->catalogue->entries('modules'), $this->catalogue->entries('themes')),
+            'addons' => $this->catalogue->entries('addons'),
+            default => array_merge($this->catalogue->entries('modules'), $this->catalogue->entries('themes'), $this->catalogue->entries('addons')),
         };
 
         if ($tab === 'updates') {
@@ -105,7 +112,7 @@ final class AACPStoreController extends AbstractController
         ]);
     }
 
-    #[Route('/aacp/store/screenshot/{type}/{name}', name: 'aacp_store_screenshot', methods: ['GET'], requirements: ['type' => 'modules|themes', 'name' => '[A-Za-z][A-Za-z0-9_-]*'])]
+    #[Route('/aacp/store/screenshot/{type}/{name}', name: 'aacp_store_screenshot', methods: ['GET'], requirements: ['type' => 'modules|themes|addons', 'name' => '[A-Za-z][A-Za-z0-9_-]*'])]
     public function screenshot(string $type, string $name): Response
     {
         $path = $this->catalogue->screenshotPath($type, $name);
@@ -140,12 +147,12 @@ final class AACPStoreController extends AbstractController
 
         $type = $request->request->getString('type');
         $name = $request->request->getString('name');
-        $result = $this->installer->install($type, $name);
+        $result = $this->installer->install($type, $name, $request->request->getBoolean('approve'));
 
         if (!$result['success']) {
             $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.failed', ['reason' => $result['message']]));
 
-            return $this->redirectToRoute('aacp_store');
+            return $this->redirectToRoute('aacp_store', ['type' => $type === 'addons' ? 'addons' : 'all']);
         }
 
         $this->addFlash('store_ok', $this->translator->trans($result['wasUpdate'] ? 'aacp.store.flash.updated' : 'aacp.store.flash.downloaded', ['name' => $name]));
@@ -172,12 +179,23 @@ final class AACPStoreController extends AbstractController
         $this->catalogue->refreshIfStale();
 
         $pending = [];
-        foreach (['modules', 'themes'] as $type) {
+        $waiting = 0;
+        foreach (ExtensionCatalogue::TYPES as $type) {
             foreach ($this->catalogue->entries($type) as $entry) {
-                if ($entry['status'] === 'update') {
-                    $pending[] = [$type, (string) $entry['name']];
+                if ($entry['status'] !== 'update') {
+                    continue;
                 }
+                // An add-on update that asks for more permissions is never applied in bulk: it needs a person's approval.
+                if ($entry['needs_approval'] ?? false) {
+                    ++$waiting;
+
+                    continue;
+                }
+                $pending[] = [$type, (string) $entry['name']];
             }
+        }
+        if ($waiting > 0) {
+            $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.approval_waiting', ['count' => $waiting]));
         }
 
         $done = 0;
@@ -224,7 +242,7 @@ final class AACPStoreController extends AbstractController
         $action = $request->request->getString('action');
         $purge = $request->request->getBoolean('purge');
 
-        if (!\in_array($type, ['modules', 'themes'], true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1) {
+        if (!\in_array($type, ExtensionCatalogue::TYPES, true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1) {
             throw new BadRequestHttpException('Unknown extension.');
         }
 
@@ -234,6 +252,7 @@ final class AACPStoreController extends AbstractController
             $type === 'modules' && $action === 'delete' => $this->modulePackages->delete($name, $purge),
             $type === 'themes' && $action === 'activate' => $this->activateTheme($name),
             $type === 'themes' && $action === 'delete' => $this->deleteTheme($name),
+            $type === 'addons' && \in_array($action, ['activate', 'deactivate', 'delete'], true) => $this->addonAction($name, $action),
             default => throw new BadRequestHttpException('Unknown action.'),
         };
 
@@ -245,6 +264,30 @@ final class AACPStoreController extends AbstractController
         }
 
         return $this->redirectToRoute('aacp_store', ['type' => $request->request->getString('back', 'all')]);
+    }
+
+    /**
+     * @return array{success: bool, message: string}
+     */
+    private function addonAction(string $name, string $action): array
+    {
+        $addon = $this->addonRegistry->find($name);
+        if ($addon === null) {
+            return ['success' => false, 'message' => 'Not installed.'];
+        }
+
+        if ($action === 'delete') {
+            return $this->addonPackages->delete($addon['parent'], $addon['name']);
+        }
+
+        if ($action === 'activate' && \in_array($addon['status'], [AddonRegistry::STATUS_DORMANT, AddonRegistry::STATUS_INCOMPATIBLE], true)) {
+            return ['success' => false, 'message' => (string) $addon['reason']];
+        }
+
+        $this->addonRegistry->setEnabled($addon['parent'], $addon['name'], $action === 'activate');
+        $this->addonSlots->invalidate();
+
+        return ['success' => true, 'message' => 'ok'];
     }
 
     /**

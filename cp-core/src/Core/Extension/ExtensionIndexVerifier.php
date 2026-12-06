@@ -13,7 +13,7 @@ use App\Core\Version\Service\ReleaseVerifier;
  */
 final class ExtensionIndexVerifier
 {
-    private const MAX_TYPES = ['modules', 'themes'];
+    private const MAX_TYPES = ['modules', 'themes', 'addons'];
 
     /**
      * @return array<string, mixed> the decoded index
