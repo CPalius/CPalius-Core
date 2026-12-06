@@ -12,6 +12,7 @@ use App\Core\Module\ModuleFileEditor;
 use App\Core\Module\ModulePackageContract;
 use App\Core\Addon\AddonPackageService;
 use App\Core\Addon\AddonRegistry;
+use App\Core\Addon\AddonSlotIndex;
 use App\Core\Module\ModulePackageService;
 use App\Core\Module\ModuleRegistry;
 use App\Core\Module\ModuleTranslationContract;
@@ -40,6 +41,7 @@ final class AACPModuleController
         private readonly ModulePackageService $modulePackageService,
         private readonly AddonRegistry $addonRegistry,
         private readonly AddonPackageService $addonPackageService,
+        private readonly AddonSlotIndex $addonSlots,
         private readonly ModuleFileEditor $fileEditor,
         private readonly CacheRebuildManager $cache,
         private readonly Environment $twig,
@@ -234,8 +236,12 @@ final class AACPModuleController
         if ($row['status'] === 'dormant') {
             return $this->back($request, error: $this->translator->trans('aacp.addons.dormant_hint', ['parent' => $parent]));
         }
+        if ($row['status'] === 'incompatible') {
+            return $this->back($request, error: (string) $row['reason']);
+        }
 
         $this->addonRegistry->setEnabled($parent, $name, $row['status'] !== 'enabled');
+        $this->addonSlots->invalidate();
 
         return $this->back($request, notice: 'addon_toggled');
     }

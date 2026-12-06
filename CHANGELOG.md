@@ -4,7 +4,7 @@ One line per release, generated from the release feed. Full notes: https://com.n
 
 ## 2.6.0 - 2026-12-06
 
-Core, module, add-on: an add-on now belongs to exactly one module and can only plug into the extension points that module publishes. Add-ons are installed from the Modules screen, screened on upload, kept switched off until you enable them, and go dormant with their module. Security first, performance second is now a written core rule, and every install screen says that you are responsible for what you install.
+Core, module, add-on: an add-on belongs to exactly one module and runs only in the slots that module publishes, in a sandbox, sanitised, cached and time-budgeted. Add-ons install and update from the signed store like modules and themes: new permissions need your approval, version ranges are enforced, a critical advisory switches an add-on off. Security first, performance second is now a written core rule, and every install screen says that you are responsible for what you install.
 
 ## 2.5.0 - 2026-12-06
 

@@ -16,17 +16,25 @@ final class ExtensionPublisher
     private const EXCLUDED_FILES = ['.DS_Store', 'Thumbs.db'];
 
     /**
-     * @param string $type "modules" or "themes"
+     * @param string $type "modules", "themes" or "addons"
      *
      * @return array{name: string, version: string, file: string, sha256: string, size: int, manifest: array<string, mixed>, screenshot: ?array{path: string, sha256: string}}
      */
     public function buildPackage(string $type, string $sourceDir, string $outputRoot, bool $withZip = true): array
     {
-        $manifestFile = $sourceDir.'/'.($type === 'modules' ? 'module.json' : 'theme.json');
+        $manifestFile = $sourceDir.'/'.['modules' => 'module.json', 'themes' => 'theme.json', 'addons' => 'addon.json'][$type] ?? 'module.json';
         $manifest = is_file($manifestFile) ? json_decode((string) file_get_contents($manifestFile), true) : null;
 
-        if (!\in_array($type, ['modules', 'themes'], true) || !\is_array($manifest)) {
-            throw new \InvalidArgumentException('Not a module or theme directory: '.$sourceDir);
+        if (!\in_array($type, ['modules', 'themes', 'addons'], true) || !\is_array($manifest)) {
+            throw new \InvalidArgumentException('Not a module, theme or add-on directory: '.$sourceDir);
+        }
+
+        // An add-on that would be refused at install is never published.
+        if ($type === 'addons') {
+            $problems = \App\Core\Addon\AddonPackageContract::problems($sourceDir);
+            if ($problems !== []) {
+                throw new \InvalidArgumentException(basename($sourceDir).': '.implode('; ', $problems));
+            }
         }
 
         $dirName = basename($sourceDir);
@@ -136,6 +144,7 @@ final class ExtensionPublisher
     {
         $index = is_file($indexPath) ? json_decode((string) file_get_contents($indexPath), true) : null;
         $index = \is_array($index) ? $index : ['schema' => 1, 'serial' => 0, 'modules' => [], 'themes' => []];
+        $index['addons'] = \is_array($index['addons'] ?? null) ? $index['addons'] : [];
         $name = $package['name'];
         $manifest = $package['manifest'];
 
@@ -145,7 +154,10 @@ final class ExtensionPublisher
         $entry['category'] = (string) ($meta['category'] ?? 'tools');
         $entry['free'] = (bool) ($meta['free'] ?? true);
         $entry['bundled'] = (bool) ($meta['bundled'] ?? false);
-        $entry['extends'] = (string) ($manifest['extends'] ?? '');
+        $entry['extends'] = (string) ($type === 'addons' ? ($manifest['parent'] ?? '') : ($manifest['extends'] ?? ''));
+        if ($type === 'addons') {
+            $entry['class'] = (string) ($manifest['class'] ?? '');
+        }
         $entry['stability'] = (string) ($meta['stability'] ?? 'stable');
         $entry['features'] = array_values(array_map('strval', (array) ($meta['features'] ?? [])));
         $entry['screenshot'] = $package['screenshot'] ?? ($entry['screenshot'] ?? null);
@@ -156,10 +168,14 @@ final class ExtensionPublisher
         }
         $version = [
             'core_version' => (string) ($manifest['core_version'] ?? ''),
-            'requires' => (object) (array) ($manifest['requires'] ?? []),
+            'requires' => (object) ($type === 'addons' ? [(string) ($manifest['parent'] ?? '') => (string) ($manifest['parent_version'] ?? '*')] : (array) ($manifest['requires'] ?? [])),
             'released_at' => date('Y-m-d'),
             'notes' => $notes,
         ];
+        if ($type === 'addons') {
+            // What the add-on will be allowed to do is part of the signed index, so an update that asks for more can be shown before anything is downloaded.
+            $version['permissions'] = array_values(array_map('strval', (array) ($manifest['permissions'] ?? [])));
+        }
 
         // A paid listing carries no download address at all.
         if ($package['file'] !== '') {
@@ -252,6 +268,7 @@ final class ExtensionPublisher
 
         ksort($index['modules']);
         ksort($index['themes']);
+        ksort($index['addons']);
         file_put_contents($path, json_encode($index, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR)."\n");
     }
 }

@@ -155,7 +155,7 @@
                                 <td class="px-sp-md py-2 text-slate-400">{{ addon.permissions ? addon.permissions|join(', ') : '-' }}</td>
                                 <td class="px-sp-md py-2">{{ ('aacp.addons.status.' ~ addon.status)|trans }}{% if addon.reason %} <span class="text-slate-400">({{ addon.reason }})</span>{% endif %}</td>
                                 <td class="px-sp-md py-2 text-end">
-                                    {% if addon.status != 'dormant' %}
+                                    {% if addon.status not in ['dormant', 'incompatible'] %}
                                         <form method="post" action="{{ path('aacp_addon_toggle', {parent: addon.parent, name: addon.name}) }}" class="inline">
                                             <input type="hidden" name="_token" value="{{ csrf_token }}">
                                             <button type="submit" class="text-fs-xs font-medium !text-primary-400">{{ (addon.status == 'enabled' ? 'aacp.addons.disable' : 'aacp.addons.enable')|trans }}</button>

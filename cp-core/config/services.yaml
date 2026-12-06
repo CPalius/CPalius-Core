@@ -268,10 +268,6 @@ services:
         arguments:
             $data: '%cpalius.module.contributions%'
 
-    App\Core\Addon\AddonPackageService:
-        arguments:
-            $coreVersion: '%cpalius.version%'
-
     App\Core\Module\ModulePackageService:
         arguments:
             $modulesDir: '%kernel.project_dir%/cp-content/modules'
