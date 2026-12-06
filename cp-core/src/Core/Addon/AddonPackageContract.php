@@ -35,7 +35,9 @@ final class AddonPackageContract
         'dump' => '/\bdump\s*\(/',
         'sandbox_tag' => '/\{%-?\s*(?:sandbox|apply\s+raw)\b/',
         'script_tag' => '/<\s*script\b|\bon[a-z]{3,}\s*=|javascript\s*:/i',
-        'include_escape' => '/\{%-?\s*(?:include|extends|embed|import|from|use)\s+[\'"](?:\/|[^\'"]*(?:\.\.|[@:\\\\]))/',
+        // Templates are self-contained: nothing may pull in another template (the core's or a module's) or run code.
+        'template_tag' => '/\{%-?\s*(?:include|extends|embed|import|from|use|do|flush|autoescape|cache|guard)\b/',
+        'template_function' => '/\b(?:include|source|parent|block|template_from_string)\s*\(/',
     ];
 
     private const PERMISSION_PATTERNS = [

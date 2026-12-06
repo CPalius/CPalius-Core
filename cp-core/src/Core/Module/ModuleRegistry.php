@@ -60,8 +60,11 @@ final class ModuleRegistry
 
         // An add-on never runs without its parent (Law 9.2): when the parent is switched off, blocked or
         // broken, the add-on goes dormant with it instead of working against a half-present host.
+        // Only when something failed to load: on the normal path every declared module is healthy, so no parent
+        // can be missing and this boot (it runs on every request) reads no manifest at all.
         $dormant = [];
-        $healthy = array_values(array_filter($healthy, function (string $moduleClass) use ($healthy, &$dormant): bool {
+        $failed = $this->quarantined !== [] || \count($healthy) !== \count($declaredModules);
+        $healthy = !$failed ? $healthy : array_values(array_filter($healthy, function (string $moduleClass) use ($healthy, &$dormant): bool {
             $parent = $this->parentBundleOf($moduleClass);
             if ($parent === null || \in_array($parent, $healthy, true)) {
                 return true;
