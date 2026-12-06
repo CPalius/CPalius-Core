@@ -10,6 +10,8 @@ use App\Core\Cache\CacheRebuildManager;
 use App\Core\Module\ModuleActivator;
 use App\Core\Module\ModuleFileEditor;
 use App\Core\Module\ModulePackageContract;
+use App\Core\Addon\AddonPackageService;
+use App\Core\Addon\AddonRegistry;
 use App\Core\Module\ModulePackageService;
 use App\Core\Module\ModuleRegistry;
 use App\Core\Module\ModuleTranslationContract;
@@ -36,6 +38,8 @@ final class AACPModuleController
         private readonly ModuleRegistry $moduleRegistry,
         private readonly ModuleActivator $moduleActivator,
         private readonly ModulePackageService $modulePackageService,
+        private readonly AddonRegistry $addonRegistry,
+        private readonly AddonPackageService $addonPackageService,
         private readonly ModuleFileEditor $fileEditor,
         private readonly CacheRebuildManager $cache,
         private readonly Environment $twig,
@@ -59,6 +63,7 @@ final class AACPModuleController
         $html = $this->twig->render('aacp/modules.html.twig', [
             'show' => $show,
             'modules' => $modules,
+            'addons' => $this->addonRegistry->all(),
             'csrf_token' => $this->csrfToken($request),
             'notice' => (string) $request->query->get('notice', ''),
             'error' => (string) $request->query->get('error', ''),
@@ -175,6 +180,18 @@ final class AACPModuleController
 
         $overwrite = $request->request->getBoolean('overwrite');
         $activate = $request->request->getBoolean('activate');
+        // An add-on package (addon.json) goes to the add-on installer; anything else is treated as a module.
+        $addon = $this->addonPackageService->installFromUpload($file, $overwrite);
+        if ($addon !== null) {
+            if (!$addon['success']) {
+                $this->stashProblems($request, $addon['problems'] ?? []);
+
+                return $this->back($request, error: $addon['message']);
+            }
+
+            return $this->back($request, notice: 'addon_uploaded');
+        }
+
         $result = $this->modulePackageService->installFromUpload($file, $overwrite);
 
         if (!$result['success']) {
@@ -196,6 +213,42 @@ final class AACPModuleController
         }
 
         return $this->back($request, notice: 'uploaded');
+    }
+
+    #[Route('/aacp/addons/{parent}/{name}/toggle', name: 'aacp_addon_toggle', methods: ['POST'], requirements: ['parent' => '[A-Z][A-Za-z0-9]+', 'name' => '[A-Z][A-Za-z0-9]+'])]
+    #[IsGranted('system.module.manage')]
+    #[RequiresRecentAuth]
+    public function toggleAddon(string $parent, string $name, Request $request): RedirectResponse
+    {
+        $this->assertCsrf($request);
+
+        $row = null;
+        foreach ($this->addonRegistry->all() as $candidate) {
+            if ($candidate['parent'] === $parent && $candidate['name'] === $name) {
+                $row = $candidate;
+            }
+        }
+        if ($row === null) {
+            throw new NotFoundHttpException($this->translator->trans('aacp.modules.not_found'));
+        }
+        if ($row['status'] === 'dormant') {
+            return $this->back($request, error: $this->translator->trans('aacp.addons.dormant_hint', ['parent' => $parent]));
+        }
+
+        $this->addonRegistry->setEnabled($parent, $name, $row['status'] !== 'enabled');
+
+        return $this->back($request, notice: 'addon_toggled');
+    }
+
+    #[Route('/aacp/addons/{parent}/{name}/delete', name: 'aacp_addon_delete', methods: ['POST'], requirements: ['parent' => '[A-Z][A-Za-z0-9]+', 'name' => '[A-Z][A-Za-z0-9]+'])]
+    #[IsGranted('system.module.manage')]
+    #[RequiresRecentAuth]
+    public function deleteAddon(string $parent, string $name, Request $request): RedirectResponse
+    {
+        $this->assertCsrf($request);
+        $result = $this->addonPackageService->delete($parent, $name);
+
+        return $result['success'] ? $this->back($request, notice: 'addon_deleted') : $this->back($request, error: $result['message']);
     }
 
     #[Route('/aacp/modules/{dirName}/activate', name: 'aacp_module_activate', methods: ['POST'])]

@@ -13,6 +13,12 @@
 CRITICAL NOTICE FOR AI DEVELOPERS (CLAUDE, GPT, CURSOR)
     You are the Lead Architect of the CPalius Enterprise Application Framework. Before generating, modifying, or suggesting any code, you MUST strictly adhere to the core principles, directory layouts, and architectural constraints defined in this document. Any code generation that violates these constraints is considered a regression and will be rejected.
 
+0. Order of Priorities (applies to every decision below)
+
+Law 0.1: Security first, performance second. Every design choice, in the core and in every module, add-on and theme, is judged in this order: (1) can it be abused or can it take the site down, (2) what does it cost per request, (3) everything else, including convenience and speed of development. A faster design that weakens isolation, validation or recovery is rejected; a safer design is then made fast by caching, lazy loading and doing nothing on requests that do not need it, never by dropping the safeguard.
+
+Law 0.2: The user is responsible for what they install. Modules, add-ons and themes come from third parties. CPalius runs a simple automatic screen when a package is installed (package contract, malware rules, signature where the source signs), and the core keeps its own recovery and isolation guarantees (Law 2, Law 8, Law 9), but nobody can inspect everything a third party ships. The responsibility for a package, and for keeping a backup, stays with the person who installs it. This is stated wherever a package can be installed: the install screens, the store, the documentation.
+
 1. Directory Layout & Namespace Constraints
 
 CPalius enforces a strict "Pristine Root" policy. The project root must remain completely clean. No framework pollution is allowed in the root directory.
@@ -220,6 +226,16 @@ Law 8.5: Theme Contract (extends Law 7)
     A theme ships only compiled output under Resources/dist/ (or equivalent) plus theme.json declaring entry points. The platform serves what is there; it does not compile theme assets, and a theme's build tooling is the theme author's own choice and problem.
 
     A theme's Twig templates render inside the same request-isolation boundary as everything else — a template error is caught at the response layer like any other exception; it does not require or receive special-casing here.
+
+9. Hierarchy: Core, Module, Add-on (Enforced)
+
+Law 9.1: Three layers, one direction. The core knows modules and themes. A module is an independent product that may publish extension points (module.json "extension_points"). An add-on belongs to exactly one parent module and plugs only into extension points that parent published. An add-on can never be installed against the core: an add-on package without an installed parent module is refused. Work that needs the core itself (a new route area, a new capability type, a core service) is written as a module, never as an add-on.
+
+Law 9.2: An add-on is data the core interprets, not code in the container. It never takes part in container compilation, registers no routes, tables or kernel events of its own, and cannot import core internals. In this core version an add-on package ("class": "declarative") holds only templates, styles, translations, settings and a permission list; PHP and JavaScript are refused. The classes "signed-code" (reviewed PHP behind the add-on gateway) and "isolated" (separate process) are part of the manifest format and are refused until their runtime exists.
+
+Law 9.3: A parent carries its add-ons. When a parent module is switched off, blocked or broken, its add-ons are dormant: they are reported, they do not run, and they are not logged on every request. A parent cannot be deactivated while an add-on that needs it is active.
+
+Law 9.4: Containment is by the shape of the package, not by trust. A hostile add-on may spoil the module it is plugged into at worst; it has no code path to the core. Third-party PHP never runs in the request process unsigned. Install, update and removal are all-or-nothing and reversible (previous copy kept until the new one is in place).
 
 💡 How to use this Manifesto
 
