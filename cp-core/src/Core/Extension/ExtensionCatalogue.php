@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Extension;
 
+use App\Core\Addon\AddonRegistry;
 use App\Core\Module\ModuleRegistry;
 use App\Core\Settings\SettingsRegistry;
 use App\Core\Theme\ThemeRegistry;
@@ -36,6 +37,9 @@ final class ExtensionCatalogue
     private const MAX_IMAGE_BYTES = 2097152;
     private const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp'];
 
+    /** Every kind of thing the signed index can list. */
+    public const TYPES = ['modules', 'themes', 'addons'];
+
     /** @var array{checked_at: string, index: array<string, mixed>}|false|null */
     private array|false|null $memo = null;
 
@@ -47,6 +51,7 @@ final class ExtensionCatalogue
         private readonly ExtensionIndexVerifier $verifier,
         private readonly ModuleRegistry $modules,
         private readonly ThemeRegistry $themes,
+        private readonly AddonRegistry $addons,
     ) {
     }
 
@@ -94,6 +99,7 @@ final class ExtensionCatalogue
         $this->store(self::KEY, json_encode(['checked_at' => date(\DATE_ATOM), 'index' => $index], \JSON_THROW_ON_ERROR));
         $this->store(self::ERROR_KEY, '');
         $this->cacheScreenshots($index);
+        $this->switchOffAdvisedAddons();
 
         return 'Extension index updated (serial '.(int) ($index['serial'] ?? 0).')'.$channelNote.'.';
     }
@@ -118,7 +124,7 @@ final class ExtensionCatalogue
     private static function mergeChannel(array $public, array $channelIndex, string $channel): array
     {
         $prefix = 'channels/'.$channel.'/';
-        foreach (['modules', 'themes'] as $type) {
+        foreach (self::TYPES as $type) {
             foreach ((array) ($channelIndex[$type] ?? []) as $name => $entry) {
                 if (!\is_string($name) || !\is_array($entry)) {
                     continue;
@@ -226,7 +232,7 @@ final class ExtensionCatalogue
                 'local_only' => false,
                 'screenshot' => $this->screenshotPath($type, $name) !== null,
                 'advisories' => $have !== null ? $this->matchingAdvisories($entry, $have['version']) : [],
-            ];
+            ] + ($type === 'addons' ? $this->addonFields($meta, $have) : []);
         }
 
         $listed = array_column($out, 'name');
@@ -242,7 +248,7 @@ final class ExtensionCatalogue
                 'title' => $info['title'],
                 'summary' => $info['description'],
                 'category' => '',
-                'extends' => '',
+                'extends' => (string) ($info['addon']['parent'] ?? ''),
                 'free' => true,
                 'bundled' => false,
                 'latest' => $info['version'],
@@ -256,12 +262,67 @@ final class ExtensionCatalogue
                 'notes' => '',
                 'local_only' => true,
                 'screenshot' => $this->screenshotPath($type, $name) !== null,
-            ];
+            ] + ($type === 'addons' ? [
+                'permissions' => (array) ($info['addon']['permissions'] ?? []),
+                'permissions_added' => [],
+                'needs_approval' => false,
+                'addon_status' => $info['addon']['status'] ?? null,
+                'addon_reason' => $info['addon']['reason'] ?? null,
+            ] : []);
         }
 
         usort($out, static fn (array $a, array $b): int => strcasecmp($a['title'], $b['title']));
 
         return $out;
+    }
+
+    /**
+     * A critical advisory in the signed index switches the affected add-on off on every site that has it (Law 9.4),
+     * without waiting for anyone to open the store. The user can read why and decide again after updating.
+     */
+    private function switchOffAdvisedAddons(): void
+    {
+        try {
+            $index = $this->stored()['index']['addons'] ?? [];
+            foreach ($this->addons->all() as $addon) {
+                $entry = $index[$addon['name']] ?? null;
+                if ($addon['status'] !== AddonRegistry::STATUS_ENABLED || !\is_array($entry)) {
+                    continue;
+                }
+                foreach ($this->matchingAdvisories($entry, $addon['version']) as $advisory) {
+                    if ($advisory['severity'] === 'critical') {
+                        $this->addons->setEnabled($addon['parent'], $addon['name'], false);
+                        break;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // The catalogue refresh is never what fails.
+        }
+    }
+
+    /**
+     * What the store shows for an add-on beyond the common fields: whose add-on it is, what it may do, and
+     * whether the new version asks for more than the installed one (such an update waits for approval).
+     *
+     * @param array<string, mixed>                                    $meta latest version entry
+     * @param array{version: string, addon?: array<string, mixed>}|null $have
+     *
+     * @return array<string, mixed>
+     */
+    private function addonFields(array $meta, ?array $have): array
+    {
+        $permissions = array_values(array_filter((array) ($meta['permissions'] ?? []), '\is_string'));
+        $installed = $have['addon']['permissions'] ?? null;
+        $added = \is_array($installed) ? array_values(array_diff($permissions, $installed)) : [];
+
+        return [
+            'permissions' => $permissions,
+            'permissions_added' => $added,
+            'needs_approval' => $have !== null && $added !== [],
+            'addon_status' => $have['addon']['status'] ?? null,
+            'addon_reason' => $have['addon']['reason'] ?? null,
+        ];
     }
 
     /**
@@ -286,7 +347,7 @@ final class ExtensionCatalogue
     {
         $out = [];
 
-        foreach (['modules', 'themes'] as $type) {
+        foreach (self::TYPES as $type) {
             $installed = $this->installedInfo($type);
 
             foreach ((array) ($this->stored()['index'][$type] ?? []) as $name => $entry) {
@@ -335,7 +396,7 @@ final class ExtensionCatalogue
     {
         $count = 0;
 
-        foreach (['modules', 'themes'] as $type) {
+        foreach (self::TYPES as $type) {
             $count += \count(array_filter($this->entries($type), static fn (array $e): bool => $e['status'] === 'update'));
         }
 
@@ -348,7 +409,7 @@ final class ExtensionCatalogue
      */
     public function screenshotPath(string $type, string $name): ?string
     {
-        if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1 || !\in_array($type, ['modules', 'themes'], true)) {
+        if (preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1 || !\in_array($type, self::TYPES, true)) {
             return null;
         }
 
@@ -414,7 +475,7 @@ final class ExtensionCatalogue
     }
 
     /**
-     * @return array<string, array{version: string, status: string, title: string, description: string}>
+     * @return array<string, array{version: string, status: string, title: string, description: string, addon?: array<string, mixed>}>
      */
     public function installedInfo(string $type): array
     {
@@ -427,6 +488,20 @@ final class ExtensionCatalogue
                     'status' => (string) $module['status'],
                     'title' => (string) $module['name'],
                     'description' => (string) $module['description'],
+                ];
+            }
+
+            return $out;
+        }
+
+        if ($type === 'addons') {
+            foreach ($this->addons->all() as $addon) {
+                $out[$addon['name']] = [
+                    'version' => $addon['version'],
+                    'status' => $addon['status'] === AddonRegistry::STATUS_ENABLED ? 'active' : 'inactive',
+                    'title' => $addon['name'],
+                    'description' => $addon['description'],
+                    'addon' => $addon,
                 ];
             }
 
@@ -461,7 +536,7 @@ final class ExtensionCatalogue
     {
         $client = $this->client();
 
-        foreach (['modules', 'themes'] as $type) {
+        foreach (self::TYPES as $type) {
             foreach ((array) ($index[$type] ?? []) as $name => $entry) {
                 $shot = \is_array($entry) ? ($entry['screenshot'] ?? null) : null;
                 $path = \is_array($shot) ? (string) ($shot['path'] ?? '') : '';

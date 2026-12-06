@@ -22,6 +22,10 @@
             <div class="toast toast-success">{{ 'aacp.themes.uploaded'|trans }}</div>
         {% endif %}
 
+        {% if deleted|default(false) %}
+            <div class="toast toast-success">{{ 'aacp.themes.deleted'|trans }}</div>
+        {% endif %}
+
         {% if error %}
             <div class="toast toast-error">{{ error }}</div>
         {% endif %}
@@ -37,6 +41,7 @@
 
         <twig:cp:card title="{{ 'aacp.themes.upload.header'|trans }}">
             <p class="mb-sp-sm text-fs-sm text-slate-400">{{ 'aacp.themes.upload.help'|trans }}</p>
+            <p class="mb-sp-sm text-fs-sm text-warning-300">{{ 'aacp.responsibility.notice'|trans }}</p>
             <form method="post" action="{{ path('aacp_theme_upload') }}" enctype="multipart/form-data" class="flex flex-col gap-3 md:flex-row md:items-end">
                 <input type="hidden" name="_token" value="{{ csrf_token }}">
                 <div class="flex-1">
@@ -113,6 +118,12 @@
                                         <button type="submit" class="btn btn-sm btn-primary">
                                             {{ 'aacp.themes.activate'|trans }}
                                         </button>
+                                    </form>
+                                {% endif %}
+                                {% if not isActive and dirName != 'cpalius-website' %}
+                                    <form method="post" action="{{ path('aacp_theme_delete', {dirName: dirName}) }}" class="mt-2" data-confirm="{{ 'aacp.themes.delete_confirm'|trans({name: theme.name})|e('html_attr') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token }}">
+                                        <button type="submit" class="text-fs-xs font-medium !text-danger-400 hover:!text-danger-300">{{ 'aacp.modules.delete'|trans }}</button>
                                     </form>
                                 {% endif %}
                             </div>

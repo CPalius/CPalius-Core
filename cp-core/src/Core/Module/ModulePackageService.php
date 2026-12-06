@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core\Module;
 
+use App\Core\Addon\AddonRegistry;
 use App\Core\Malware\MalwareGuard;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -22,6 +23,7 @@ final class ModulePackageService
         private readonly ?MalwareGuard $malwareGuard = null,
         private readonly ?ContainerPreflight $preflight = null,
         private readonly ?ActiveModulesFileWriter $activeModules = null,
+        private readonly ?AddonRegistry $addons = null,
     ) {
     }
 
@@ -159,10 +161,21 @@ final class ModulePackageService
             return ['success' => false, 'message' => sprintf('"%s" is not installed.', $dirName)];
         }
 
+        // A folder without a loadable bundle (broken or half-uploaded) was never active and owns no data: just remove it.
+        if (ModuleManifest::fromDirectory($targetDir)?->bundle === null) {
+            $this->addons?->removeParent($dirName);
+            (new Filesystem())->remove($targetDir);
+
+            return ['success' => true, 'message' => sprintf('"%s" was deleted.', $dirName)];
+        }
+
         $deactivate = $this->moduleActivator->deactivate($dirName, $purgeData);
         if (!$deactivate['success']) {
             return ['success' => false, 'message' => $deactivate['message']];
         }
+
+        // Add-ons belong to their module: they leave with it (Law 9.1). They are data, not container, so now is fine.
+        $this->addons?->removeParent($dirName);
 
         // Deleting $targetDir here, synchronously, used to mean every request served
         // between now and CacheRebuildManager's deferred rebuild — including the

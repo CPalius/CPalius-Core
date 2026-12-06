@@ -65,6 +65,7 @@ final class AACPThemeController
             'csrf_token' => $this->csrfTokenManager->getToken(self::CSRF_TOKEN_ID)->getValue(),
             'activated' => $request->query->getBoolean('activated'),
             'uploaded' => $request->query->getBoolean('uploaded'),
+            'deleted' => $request->query->getBoolean('deleted'),
             'error' => $request->query->get('error'),
             'problems' => $request->query->all('problems'),
         ]);
@@ -118,6 +119,26 @@ final class AACPThemeController
         $this->cacheRebuildManager->clearSymfonyCache();
 
         return new RedirectResponse('/aacp/themes?activated=1');
+    }
+
+    #[Route('/aacp/themes/{dirName}/delete', name: 'aacp_theme_delete', methods: ['POST'], requirements: ['dirName' => '[A-Za-z0-9_-]+'])]
+    #[IsGranted('system.settings.manage')]
+    #[RequiresRecentAuth]
+    public function delete(string $dirName, Request $request): RedirectResponse
+    {
+        $this->assertValidCsrf($request);
+
+        $result = $this->themePackageService->delete($dirName, $this->themeRegistry->activeDirName());
+        if (!$result['success']) {
+            $message = $result['message'] === 'in_use' ? $this->translator->trans('aacp.store.flash.theme_in_use') : $result['message'];
+
+            return new RedirectResponse('/aacp/themes?error='.urlencode($message));
+        }
+
+        // Theme view paths live in the compiled container.
+        $this->cacheRebuildManager->clearSymfonyCache();
+
+        return new RedirectResponse('/aacp/themes?deleted=1');
     }
 
     #[Route('/aacp/themes/upload', name: 'aacp_theme_upload', methods: ['POST'])]
