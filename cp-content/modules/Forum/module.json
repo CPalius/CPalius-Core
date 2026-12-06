@@ -1,6 +1,6 @@
 {
     "name": "Forum",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "description": "CPalius forum module: sections, topics and posts.",
     "author": "CPalius",
     "bundle": "Modules\\Forum\\ForumModule",
@@ -10,5 +10,8 @@
     "provides": [
         "forum",
         "content-feed"
+    ],
+    "extension_points": [
+        "forum.post.footer"
     ]
 }
