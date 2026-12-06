@@ -113,8 +113,8 @@
                                         </form>
                                     {% endif %}
 
-                                    {% if module.status != 'active' %}
-                                        <form method="post" action="{{ path('aacp_module_delete', {dirName: module.dirName}) }}" class="inline" data-confirm="{{ 'aacp.modules.delete_confirm'|trans|e('html_attr') }}">
+                                    {% if true %}
+                                        <form method="post" action="{{ path('aacp_module_delete', {dirName: module.dirName}) }}" class="inline" data-confirm="{{ (module.status == 'active' ? 'aacp.modules.delete_active_confirm' : 'aacp.modules.delete_confirm')|trans|e('html_attr') }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token }}">
                                             <input type="hidden" name="_redirect" value="{{ path('aacp_modules') }}">
                                             <button type="submit" class="text-fs-xs font-medium !text-danger-400 hover:!text-danger-300">

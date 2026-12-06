@@ -39,13 +39,13 @@ final class UpdateNotifier
             ++$sent;
         }
 
-        foreach (['modules', 'themes'] as $type) {
+        foreach (['modules', 'themes', 'addons'] as $type) {
             foreach ($this->catalogue->entries($type) as $entry) {
                 if ($entry['status'] !== 'update' || !$entry['compatible']) {
                     continue;
                 }
 
-                $this->send($type.':'.$entry['name'], $entry['title'], $entry['latest'], $type === 'modules' ? 'aacp_store' : 'aacp_theme_store');
+                $this->send($type.':'.$entry['name'], $entry['title'], $entry['latest'], $type === 'themes' ? 'aacp_theme_store' : 'aacp_store');
                 ++$sent;
             }
         }

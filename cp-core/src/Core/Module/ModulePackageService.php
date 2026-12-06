@@ -161,6 +161,14 @@ final class ModulePackageService
             return ['success' => false, 'message' => sprintf('"%s" is not installed.', $dirName)];
         }
 
+        // A folder without a loadable bundle (broken or half-uploaded) was never active and owns no data: just remove it.
+        if (ModuleManifest::fromDirectory($targetDir)?->bundle === null) {
+            $this->addons?->removeParent($dirName);
+            (new Filesystem())->remove($targetDir);
+
+            return ['success' => true, 'message' => sprintf('"%s" was deleted.', $dirName)];
+        }
+
         $deactivate = $this->moduleActivator->deactivate($dirName, $purgeData);
         if (!$deactivate['success']) {
             return ['success' => false, 'message' => $deactivate['message']];
