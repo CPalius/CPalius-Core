@@ -24,6 +24,7 @@ final class ModulePackageService
         private readonly ?ContainerPreflight $preflight = null,
         private readonly ?ActiveModulesFileWriter $activeModules = null,
         private readonly ?AddonRegistry $addons = null,
+        private readonly ?ModuleLifecycleManager $lifecycle = null,
     ) {
     }
 
@@ -104,6 +105,15 @@ final class ModulePackageService
 
                 $filesystem->remove($aside);
 
+                $failure = $this->upgradeFailure($targetDir);
+                if ($failure !== null) {
+                    return [
+                        'success' => false,
+                        'message' => sprintf('"%s" files were replaced, but its database upgrade failed. Run "cp:update" after fixing it. %s', $dirName, $failure),
+                        'dirName' => $dirName,
+                    ];
+                }
+
                 return [
                     'success' => true,
                     'message' => sprintf('"%s" was installed under cp-content/modules.', $dirName),
@@ -122,6 +132,32 @@ final class ModulePackageService
         } finally {
             (new Filesystem())->remove($extractDir);
         }
+    }
+
+    /**
+     * Overwriting an installed module (active, or switched off with its data kept) must bring the database along:
+     * activation only upgrades on a version bump, so new .sql files would otherwise never run. A module that was
+     * never installed is left to its first activation. Returns the reason the upgrade failed, or null.
+     */
+    private function upgradeFailure(string $moduleDir): ?string
+    {
+        $manifest = ModuleManifest::fromDirectory($moduleDir);
+        if ($this->lifecycle === null || $manifest === null || $this->lifecycle->installedVersion($manifest->dirName) === null) {
+            return null;
+        }
+
+        try {
+            $outcome = $this->lifecycle->onActivated($manifest);
+            if ($outcome['message'] !== null) {
+                return $outcome['message'];
+            }
+
+            $this->lifecycle->applyPendingSql($manifest);
+        } catch (\Throwable $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     /**
