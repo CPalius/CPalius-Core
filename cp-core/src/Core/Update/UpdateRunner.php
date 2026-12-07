@@ -11,7 +11,11 @@ use App\Core\Module\ModuleLifecycleManager;
 use App\Core\Module\ModuleManifest;
 use App\Core\Module\ModuleRegistry;
 use Doctrine\Migrations\DependencyFactory;
+use Doctrine\Migrations\Metadata\ExecutedMigrationsList;
 use Doctrine\Migrations\MigratorConfiguration;
+use Doctrine\Migrations\Version\Direction;
+use Doctrine\Migrations\Version\ExecutionResult;
+use Doctrine\Migrations\Version\Version;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -52,6 +56,9 @@ final class UpdateRunner
     public const STEP_MODULES = 'modules';
     public const STEP_CONFIG = 'config';
     public const STEP_CACHE = 'cache';
+
+    /** The 2.0.0 table rename; nothing older than it can run once it has. */
+    private const SCHEMA_RENAME = 'DoctrineMigrations\\Version20260916120000';
 
     /**
      * @param iterable<UpdateHookInterface> $hooks
@@ -177,6 +184,8 @@ final class UpdateRunner
                 }
             }
 
+            $pending = $this->retireSkippedMigrations($pending, $executed, $dryRun);
+
             if ($pending === []) {
                 return UpdateStepResult::skipped(self::STEP_MIGRATIONS, $this->t('migrations.none'));
             }
@@ -206,6 +215,36 @@ final class UpdateRunner
 
             return UpdateStepResult::failed(self::STEP_MIGRATIONS, $e->getMessage());
         }
+    }
+
+    /**
+     * A module's migration is skipped, not recorded, while the module is off. Once the tables were
+     * renamed it can no longer run (it names tables that are gone), so switching the module on later
+     * made every cp:update fail. The module's own SQL files provide that schema: record it as done.
+     *
+     * @param list<Version> $pending
+     *
+     * @return list<Version>
+     */
+    private function retireSkippedMigrations(array $pending, ExecutedMigrationsList $executed, bool $dryRun): array
+    {
+        $rename = new Version(self::SCHEMA_RENAME);
+        if (!$executed->hasMigration($rename)) {
+            return $pending;
+        }
+
+        $left = [];
+        foreach ($pending as $version) {
+            if (strcmp((string) $version, self::SCHEMA_RENAME) >= 0) {
+                $left[] = $version;
+            } elseif (!$dryRun) {
+                $this->migrations->getMetadataStorage()->complete(
+                    new ExecutionResult($version, Direction::UP, new \DateTimeImmutable()),
+                );
+            }
+        }
+
+        return $left;
     }
 
     private function runHooks(bool $dryRun): UpdateStepResult

@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.6.2 - 2026-12-08
+
+cp:update no longer fails with "table already exists" on a new installation, and switching on a module later no longer blocks every following update.
+
 ## 2.6.1 - 2026-12-08
 
 Uploading a module ZIP over an installed module now runs its version upgrade and pending SQL files, so a new table is no longer missing until someone runs cp:update. A failed upgrade is reported on the screen.
