@@ -26,16 +26,16 @@ final class Version20260925130000 extends AbstractMigration
         return 'Creates cp_visitor_daily_stats, cp_visitor_hourly_stats and cp_visitor_daily_seen_ips for aggregated visitor counting, separate from cp_system_telemetry_logs.';
     }
 
-    /** The VisitorStats module owns these tables (its own installer creates them); a site without it skips this step. */
-    public function preUp(Schema $schema): void
-    {
-        $this->skipIf(!\App\Core\Module\ActiveModules::has(\Modules\VisitorStats\VisitorStatsModule::class), 'VisitorStats module is not active.');
-    }
-
     public function up(Schema $schema): void
     {
+        // The VisitorStats module owns these tables and creates them when it is activated, so this
+        // step is recorded as done either way and IF NOT EXISTS accepts tables the module made first.
+        if (!\App\Core\Module\ActiveModules::has(\Modules\VisitorStats\VisitorStatsModule::class)) {
+            return;
+        }
+
         $this->addSql(<<<'SQL'
-            CREATE TABLE cp_visitor_daily_stats (
+            CREATE TABLE IF NOT EXISTS cp_visitor_daily_stats (
                 stat_date DATE NOT NULL,
                 total_views INT UNSIGNED NOT NULL DEFAULT 0,
                 unique_visitors INT UNSIGNED NOT NULL DEFAULT 0,
@@ -44,7 +44,7 @@ final class Version20260925130000 extends AbstractMigration
         SQL);
 
         $this->addSql(<<<'SQL'
-            CREATE TABLE cp_visitor_hourly_stats (
+            CREATE TABLE IF NOT EXISTS cp_visitor_hourly_stats (
                 stat_date DATE NOT NULL,
                 stat_hour TINYINT UNSIGNED NOT NULL,
                 views INT UNSIGNED NOT NULL DEFAULT 0,
@@ -53,7 +53,7 @@ final class Version20260925130000 extends AbstractMigration
         SQL);
 
         $this->addSql(<<<'SQL'
-            CREATE TABLE cp_visitor_daily_seen_ips (
+            CREATE TABLE IF NOT EXISTS cp_visitor_daily_seen_ips (
                 stat_date DATE NOT NULL,
                 ip_address VARCHAR(45) NOT NULL,
                 PRIMARY KEY(stat_date, ip_address)
