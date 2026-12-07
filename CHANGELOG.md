@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
 
+## 2.6.1 - 2026-12-08
+
+Uploading a module ZIP over an installed module now runs its version upgrade and pending SQL files, so a new table is no longer missing until someone runs cp:update. A failed upgrade is reported on the screen.
+
 ## 2.6.0 - 2026-12-06
 
 Core, module, add-on: an add-on belongs to exactly one module and runs only in the slots that module publishes, in a sandbox, sanitised, cached and time-budgeted. Add-ons install and update from the signed store like modules and themes: new permissions need your approval, version ranges are enforced, a critical advisory switches an add-on off. Security first, performance second is now a written core rule, and every install screen says that you are responsible for what you install.
