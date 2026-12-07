@@ -35,9 +35,9 @@ final class CpVersion
      * repository. Nothing generates this — a build step that writes it would
      * mean the tarball and the repository could disagree.
      */
-    public const VERSION = '2.6.0';
+    public const VERSION = '2.6.1';
 
-    public const RELEASED_AT = '2026-12-06';
+    public const RELEASED_AT = '2026-12-08';
 
     /**
      * Release code name, for humans. Never parsed, never compared, never part
