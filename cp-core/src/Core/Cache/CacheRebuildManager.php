@@ -36,7 +36,8 @@ final class CacheRebuildManager
     public const PURGE_FAILURE_MARKER = 'cache-purge-failed.json';
 
     private bool $deferKernelPurge = false;
-    private bool $blueGreen = false;
+    /** Set by any clear that follows a code change: such a request may never keep the old container serving. */
+    private bool $purgeRequired = false;
 
     public function __construct(
         #[Autowire(param: 'kernel.project_dir')]
@@ -71,19 +72,27 @@ final class CacheRebuildManager
      * @return array{success: bool, output: string}
      */
     /**
-     * Module toggle: the code on disk is unchanged, so the old container may keep serving while a new one is
-     * compiled in the background (blue/green). Every other clear (code updates!) purges at once.
+     * For changes that leave the code on disk alone (module toggle, theme switch, languages, the manual
+     * "clear cache" button): the old container keeps serving while a new one is compiled in the background
+     * (blue/green), so visitors never wait for a compile. Code updates use clearSymfonyCache().
      *
      * @return array{success: bool, output: string}
      */
-    public function clearForModuleToggle(): array
+    public function clearKeepingSiteUp(): array
     {
-        $this->blueGreen = true;
-
-        return $this->clearSymfonyCache();
+        return $this->scheduleClear();
     }
 
+    /** @return array{success: bool, output: string} */
     public function clearSymfonyCache(): array
+    {
+        $this->purgeRequired = true;
+
+        return $this->scheduleClear();
+    }
+
+    /** @return array{success: bool, output: string} */
+    private function scheduleClear(): array
     {
         $msg = $this->translateLogTemplates();
         $log = [];
@@ -113,9 +122,9 @@ final class CacheRebuildManager
         }
 
         $this->deferKernelPurge = true;
-        $log[] = $msg['dir_wiped'];
+        $log[] = $this->purgeRequired ? $msg['dir_wiped'] : $msg['rebuild_background'];
 
-        if (\function_exists('opcache_reset')) {
+        if (\function_exists('opcache_invalidate')) {
             $log[] = $msg['opcache_reset'];
         }
 
@@ -206,9 +215,7 @@ final class CacheRebuildManager
             $problem = $e->getMessage();
         }
 
-        if (\function_exists('opcache_reset')) {
-            @opcache_reset();
-        }
+        $this->invalidateOwnOpcache();
 
         // Structural, not opt-in: every path that empties the cache directory
         // funnels through this one method, so this is the one place a
@@ -223,6 +230,9 @@ final class CacheRebuildManager
                     .'container warmup failed: '.$warmed['output'];
             }
 
+            // Files rewritten at the same path by the warmup (validate_timestamps=0).
+            $this->invalidateOwnOpcache();
+
             $compiled = $this->compileMappedAssets();
             if (!$compiled['success']) {
                 $problem = ($problem === null ? '' : $problem.'; ')
@@ -234,16 +244,15 @@ final class CacheRebuildManager
     }
 
     /**
-     * Blue/green container swap for SAPIs that cannot release the response early (Apache mod_php,
-     * Windows/Laragon). A detached process compiles the new container into <env>-<slot>, then flips
-     * the <env>.active pointer; until then the old container keeps serving, so no click ever waits
-     * for a compile. False (caller does the classic inline purge) under fastcgi/CLI or on spawn failure.
+     * Blue/green container swap. A detached process compiles the new container into <env>-<slot>, then
+     * flips the <env>.active pointer; until then the old container keeps serving, so neither the operator
+     * nor a visitor waits for a compile. False (caller does the inline purge) after a code change, in
+     * plain CLI, or when no process can be started.
      */
     private function spawnBlueGreenRebuild(): bool
     {
-        // Only for module toggles, and only where the response cannot be released early (mod_fcgid): php-fpm
-        // keeps the inline purge. Plain CLI does too, unless a background job opts in with CPALIUS_BLUEGREEN=1.
-        if (!$this->blueGreen || \function_exists('fastcgi_finish_request') || (\PHP_SAPI === 'cli' && getenv('CPALIUS_BLUEGREEN') !== '1')) {
+        // Plain CLI purges inline, unless a background job opts in with CPALIUS_BLUEGREEN=1.
+        if ($this->purgeRequired || !\function_exists('proc_open') || (\PHP_SAPI === 'cli' && getenv('CPALIUS_BLUEGREEN') !== '1')) {
             return false;
         }
 
@@ -252,7 +261,7 @@ final class CacheRebuildManager
         $fix = static fn (string $p): string => $windows ? str_replace('/', '\\', $p) : $p;
         $q = static fn (string $s): string => '"'.$s.'"';
 
-        $php = (new PhpExecutableFinder())->find() ?: 'php';
+        $php = $this->phpBinary();
         $console = $this->projectDir.'/cp-core/bin/console';
         $base = $this->projectDir.'/cp-core/var/cache/'.$this->environment;
         $slot = bin2hex(random_bytes(4));
@@ -268,6 +277,11 @@ final class CacheRebuildManager
             ? ['@echo off', 'set "CPALIUS_CACHE_DIR='.$fix($newDir).'"', $run('cache:warmup').' > NUL 2>&1',
                 'if errorlevel 1 (', '  echo '.$failJson.'> '.$marker, '  exit /b 1', ')', '(echo '.$slot.')> '.$pointer]
             : ['export CPALIUS_CACHE_DIR='.escapeshellarg($newDir), $run('cache:warmup').' > /dev/null 2>&1 || { echo \''.$failJson.'\' > '.$marker.'; exit 1; }', 'echo '.$slot.' > '.$pointer];
+        // Pages the old container rendered while the new one compiled must not outlive the switch.
+        $pages = $this->projectDir.'/public/page-cache';
+        $lines[] = $windows
+            ? 'del /s /q '.$q($fix($pages.'/*.html*')).' > NUL 2>&1'
+            : 'find '.escapeshellarg($pages).' -type f ! -name \'.*\' -delete > /dev/null 2>&1';
         if ($assets) {
             $lines[] = $run('asset-map:compile').($windows ? ' > NUL 2>&1' : ' > /dev/null 2>&1');
         }
@@ -279,9 +293,10 @@ final class CacheRebuildManager
             return false;
         }
 
-        // Old slots are garbage once the pointer moves; the active one and the new one stay.
+        // Old slots are garbage once the pointer moves; the active one, the new one and anything recent
+        // (a second click while the first rebuild is still compiling) stay.
         foreach (glob($base.'-*', GLOB_ONLYDIR) ?: [] as $old) {
-            if (basename($old) !== basename($this->cacheDir) && $old !== $newDir) {
+            if (basename($old) !== basename($this->cacheDir) && $old !== $newDir && (int) @filemtime($old) < time() - 600) {
                 try {
                     (new Filesystem())->remove($old);
                 } catch (\Throwable) {
@@ -303,7 +318,7 @@ final class CacheRebuildManager
         $windows = \PHP_OS_FAMILY === 'Windows';
         $q = static fn (string $v): string => '"'.$v.'"';
         $fix = static fn (string $p): string => $windows ? str_replace('/', '\\', $p) : $p;
-        $php = (new PhpExecutableFinder())->find() ?: 'php';
+        $php = $this->phpBinary();
         $run = $q($fix($php)).' '.$q($fix($this->projectDir.'/cp-core/bin/console')).' '.$command.' --env='.$this->environment;
 
         $dir = $this->projectDir.'/cp-core/var/update';
@@ -478,22 +493,61 @@ final class CacheRebuildManager
     }
 
     /**
-     * Reset opcode cache for this PHP worker only; other FPM workers are unchanged.
+     * OPcache is shared by every site behind the same PHP, so opcache_reset() would make all of them
+     * recompile. Only the scripts under this project are invalidated. With timestamp validation on, a
+     * host that hides opcache_get_status() needs nothing: changed files are noticed by themselves.
+     */
+    private function invalidateOwnOpcache(): bool
+    {
+        if (!\function_exists('opcache_invalidate')) {
+            return false;
+        }
+
+        $status = \function_exists('opcache_get_status') ? @opcache_get_status(true) : false;
+        if (!\is_array($status)) {
+            return filter_var(ini_get('opcache.validate_timestamps'), \FILTER_VALIDATE_BOOL);
+        }
+
+        $root = rtrim(str_replace('\\', '/', realpath($this->projectDir) ?: $this->projectDir), '/').'/';
+
+        foreach (array_keys($status['scripts'] ?? []) as $script) {
+            if (str_starts_with(str_replace('\\', '/', (string) $script), $root)) {
+                @opcache_invalidate((string) $script, true);
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Under php-fpm the finder may hand back the system's default `php`, which on a multi-version server
+     * is not the version serving this site.
+     */
+    private function phpBinary(): string
+    {
+        $versioned = \PHP_BINDIR.'/php'.\PHP_MAJOR_VERSION.'.'.\PHP_MINOR_VERSION;
+        if (\PHP_SAPI !== 'cli' && \PHP_OS_FAMILY !== 'Windows' && @is_executable($versioned)) {
+            return $versioned;
+        }
+
+        return (new PhpExecutableFinder())->find() ?: 'php';
+    }
+
+    /**
+     * Reloads this site's own files into OPcache.
      *
      * @return array{success: bool, output: string}
      */
     public function resetOpcache(): array
     {
-        if (!\function_exists('opcache_reset')) {
+        if (!\function_exists('opcache_invalidate')) {
             return [
                 'success' => false,
                 'output' => $this->err('aacp.cache_rebuild.log.opcache_missing'),
             ];
         }
 
-        $result = @opcache_reset();
-
-        if ($result === false) {
+        if (!$this->invalidateOwnOpcache()) {
             return [
                 'success' => false,
                 'output' => $this->err('aacp.cache_rebuild.log.opcache_reset_failed'),
@@ -606,7 +660,7 @@ final class CacheRebuildManager
     private function runConsoleCommand(array $arguments, int $timeout): array
     {
         // PHP_BINARY may be php-fpm (no CLI args). PhpExecutableFinder picks the real CLI binary.
-        $phpBinary = (new PhpExecutableFinder())->find() ?: 'php';
+        $phpBinary = $this->phpBinary();
 
         $process = new Process(
             [$phpBinary, $this->projectDir.'/cp-core/bin/console', ...$arguments, '--env='.$this->environment],
@@ -650,6 +704,7 @@ final class CacheRebuildManager
             'origin_failed' => $err.$t('aacp.cache_rebuild.log.origin_failed', ['error' => '__ERROR__']),
             'opcache_reset' => $ok.$t('aacp.cache_rebuild.log.opcache_reset'),
             'dir_wiped' => $ok.$t('aacp.cache_rebuild.log.dir_wiped', ['env' => $env]),
+            'rebuild_background' => $ok.$t('aacp.cache_rebuild.log.rebuild_background'),
         ];
     }
 

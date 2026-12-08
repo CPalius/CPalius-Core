@@ -392,6 +392,6 @@ final class ModuleActivator
      */
     private function clearCache(): void
     {
-        $this->cacheRebuildManager->clearForModuleToggle();
+        $this->cacheRebuildManager->clearKeepingSiteUp();
     }
 }

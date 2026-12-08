@@ -116,7 +116,7 @@ final class AACPThemeController
 
         // Theme view paths live in the compiled container; without this rebuild the
         // front end would keep rendering the previous theme's templates.
-        $this->cacheRebuildManager->clearSymfonyCache();
+        $this->cacheRebuildManager->clearKeepingSiteUp();
 
         return new RedirectResponse('/aacp/themes?activated=1');
     }

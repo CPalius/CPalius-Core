@@ -318,7 +318,7 @@ final class AACPLanguageController extends AbstractController
     private function languagesChanged(): void
     {
         $this->provider->invalidate();
-        $this->cacheRebuild->clearForModuleToggle();
+        $this->cacheRebuild->clearKeepingSiteUp();
     }
 
     private function find(int $id): Locale
