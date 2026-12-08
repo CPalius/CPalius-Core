@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.6 - 2026-12-08
+
+Passwords: the default is now at least 4 characters with no other rule; length, character types, breach check, history and a new "reject guessable passwords" option stay available under AACP security settings. E-mail verification: the link is sent at once instead of waiting for a queue, a fresh one is sent when an unverified member signs in, nothing is asked while mail is not configured, and the user list shows unverified accounts with a Verify button.
+
 ## 2.6.5 - 2026-12-08
 
 Clearing the cache no longer disturbs other sites on the same server: only the files of this site are reloaded into OPcache. Clearing the cache by hand, switching a theme, module or language now builds the new cache in the background under PHP-FPM too, while visitors keep being served. Forum: a topic can be opened held for approval, and the approval queue is at the top of the moderation page.

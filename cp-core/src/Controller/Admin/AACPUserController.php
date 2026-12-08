@@ -384,6 +384,24 @@ final class AACPUserController extends AbstractController
     /**
      * Hard delete (User is not soft-deletable); self-delete is always blocked.
      */
+    #[Route('/aacp/users/{id}/verify-email', name: 'aacp_users_verify_email', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[IsGranted('system.users.manage', message: 'You are not allowed to edit users.', statusCode: 403)]
+    #[RequiresRecentAuth]
+    public function verifyEmail(int $id, Request $request): Response
+    {
+        $user = $this->findUserOrFail($id);
+
+        if (!$this->isCsrfTokenValid('aacp_user_verify_'.$user->getId(), (string) $request->request->get('_token'))) {
+            throw new BadRequestHttpException($this->translator->trans('aacp.users.invalid_csrf'));
+        }
+
+        $user->markEmailVerified();
+        $this->entityManager->flush();
+        $this->addFlash('success', $this->translator->trans('aacp.users.verify_email_success', ['email' => $user->getEmail()]));
+
+        return $this->redirectToRoute('aacp_users');
+    }
+
     #[Route('/aacp/users/{id}/delete', name: 'aacp_users_delete', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[IsGranted('system.users.manage', message: 'You are not allowed to delete users.', statusCode: 403)]
     #[RequiresRecentAuth]
