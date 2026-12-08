@@ -29,7 +29,18 @@ final class OriginCachePurger
             return;
         }
 
-        foreach ($this->localeProvider->getCodes() as $locale) {
+        $codes = $this->localeProvider->getCodes();
+
+        // One language: addresses carry no prefix.
+        if (\count($codes) === 1) {
+            foreach ($areas as $area) {
+                if ($area !== 'home') {
+                    $this->store->deletePrefix($area);
+                }
+            }
+        }
+
+        foreach ($codes as $locale) {
             foreach ($areas as $area) {
                 if ($area === 'home') {
                     $this->store->deleteExact('/'.$locale);

@@ -96,9 +96,18 @@
 
             <details class="mt-sp-sm text-fs-sm">
                 <summary class="cursor-pointer !text-slate-400">{{ 'aacp.version.channel.title'|trans }}{% if channel %}: <span class="font-mono !text-primary-300">{{ channel }}</span>{% endif %}</summary>
-                <form method="post" action="{{ path('aacp_updates_channel') }}" class="mt-sp-xs flex flex-wrap items-center gap-2">
+                <form method="post" action="{{ path('aacp_updates_channel') }}" class="mt-sp-xs flex flex-wrap items-end gap-2">
                     <input type="hidden" name="_token" value="{{ checkToken }}">
-                    <input type="text" name="channel" value="{{ channel }}" autocomplete="off" spellcheck="false" placeholder="{{ 'aacp.version.channel.placeholder'|trans }}" class="form-control !w-72 !bg-dark-1 !border-white/10 !text-slate-200 font-mono">
+                    {% for field in [
+                        {name: 'channel', value: channel, label: 'aacp.version.channel.name', placeholder: 'aacp.version.channel.placeholder'|trans},
+                        {name: 'channel_url', value: channelUrl, label: 'aacp.version.channel.url', placeholder: 'https://example.com/CPalius/'},
+                        {name: 'channel_key', value: channelKey, label: 'aacp.version.channel.key', placeholder: 'aacp.version.channel.key_placeholder'|trans}
+                    ] %}
+                        <label class="flex flex-col gap-1">
+                            <span class="text-fs-xs !text-slate-400">{{ field.label|trans }}</span>
+                            <input type="text" name="{{ field.name }}" value="{{ field.value }}" autocomplete="off" spellcheck="false" placeholder="{{ field.placeholder }}" class="form-control !w-72 !bg-dark-1 !border-white/10 !text-slate-200 font-mono">
+                        </label>
+                    {% endfor %}
                     <button type="submit" class="btn btn-secondary btn-sm">{{ 'aacp.version.channel.save'|trans }}</button>
                 </form>
                 <p class="mt-1 text-fs-xs !text-slate-500">{{ 'aacp.version.channel.hint'|trans }}</p>

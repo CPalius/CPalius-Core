@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Core\Security\Reauth\RequiresRecentAuth;
 use App\Core\Annotation\CpAdminMenu;
 use App\Core\Cache\CacheRebuildManager;
+use App\Core\Extension\ExtensionCatalogue;
 use App\Core\TextFormat\Filter\MarkdownFilter;
 use App\Core\TextFormat\TextFilterContext;
 use App\Core\Update\UpdateRunner;
@@ -122,23 +123,30 @@ final class AACPUpdateController extends AbstractController
      * window, needs a way to ask again without waiting.
      */
     /**
-     * Follows a private update channel (a hard-to-guess name) next to stable, or leaves it when blank.
+     * Follows a private channel (name, and optionally its own server and signing key) for modules and themes,
+     * or leaves it when the name is blank. The core is not affected.
      */
     #[Route('/channel', name: 'channel', methods: ['POST'])]
-    public function channel(Request $request): Response
+    public function channel(Request $request, ExtensionCatalogue $extensions): Response
     {
         if (!$this->csrfTokenManager->isTokenValid(new CsrfToken(self::CSRF_CHECK, (string) $request->request->get('_token')))) {
             throw new BadRequestHttpException($this->translator->trans('aacp.common.error.invalid_csrf'));
         }
 
-        if (!$this->releases->changeChannel((string) $request->request->get('channel', ''))) {
+        if (!$this->releases->changeChannel(
+            (string) $request->request->get('channel', ''),
+            (string) $request->request->get('channel_url', ''),
+            (string) $request->request->get('channel_key', ''),
+        )) {
             $this->addFlash('check_error', $this->translator->trans('aacp.version.channel.invalid'));
 
             return $this->redirectToRoute('aacp_updates_index');
         }
 
         $this->releases->refresh();
-        $this->addFlash('check_log', $this->translator->trans($this->releases->channel() === '' ? 'aacp.version.channel.cleared' : 'aacp.version.channel.saved'));
+        // The catalogue line says whether the channel was read or why it was refused.
+        $catalogue = $extensions->refresh();
+        $this->addFlash('check_log', $this->translator->trans($this->releases->channel() === '' ? 'aacp.version.channel.cleared' : 'aacp.version.channel.saved').' '.$catalogue);
 
         return $this->redirectToRoute('aacp_updates_index');
     }
@@ -392,6 +400,8 @@ final class AACPUpdateController extends AbstractController
             'release' => $status,
             'securityError' => $this->releases->securityError(),
             'channel' => $this->releases->channel(),
+            'channelUrl' => $this->releases->channelUrl(),
+            'channelKey' => $this->releases->channelPublicKey(),
             'incompatible' => $status !== null && $status['outdated'] ? $this->updater->incompatibleExtensions($status['version']) : [],
             'rollbackNotice' => $this->guard->notice(),
             'blockers' => $this->updater->blockers(),

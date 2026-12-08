@@ -75,6 +75,7 @@ final class LanguageManagementTest extends IntegrationTestCase
             $this->manager(),
             $this->em(),
             $this->container()->get('translator'),
+            $this->container()->get(\App\Core\Cache\CacheRebuildManager::class),
             $ai,
         );
         $controller->setContainer($this->container());

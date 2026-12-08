@@ -206,6 +206,23 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
      */
     private function resolveUrl(MenuItem $item, array $nodesById, array $allItems, string $locale): ?string
     {
+        $url = $this->storedUrl($item, $nodesById, $allItems, $locale);
+        $codes = $this->localeProvider->getCodes();
+
+        // One language: addresses carry no prefix, including links saved while there were two.
+        if ($url === null || \count($codes) !== 1) {
+            return $url;
+        }
+
+        return preg_replace('~^/'.preg_quote($codes[0], '~').'(?=/[^/\\\\]|/?$)/?~', '/', $url) ?? $url;
+    }
+
+    /**
+     * @param array<int, Node> $nodesById
+     * @param list<MenuItem>   $allItems
+     */
+    private function storedUrl(MenuItem $item, array $nodesById, array $allItems, string $locale): ?string
+    {
         if ($item->getUrl() !== null) {
             return $item->getUrl();
         }

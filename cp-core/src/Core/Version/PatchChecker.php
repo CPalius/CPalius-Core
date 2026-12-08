@@ -30,7 +30,7 @@ final class PatchChecker
 {
     private const KEY = 'update.core.patch_index';
 
-    private const SOURCE = ReleaseChecker::FEED.'patches/index.json';
+    private const SOURCE = ReleaseChecker::CORE_FEED.'patches.json';
 
     /**
      * Hosts a manifest — and therefore the code it points at — may come from.
@@ -40,7 +40,9 @@ final class PatchChecker
      * @var list<string>
      */
     public const TRUSTED_PREFIXES = [
-        ReleaseChecker::FEED,
+        ReleaseChecker::CORE_DOWNLOADS,
+        // Release assets are flat; a patch's file tree is read from the tagged source.
+        'https://raw.githubusercontent.com/CPalius/CPalius-Core/',
         'https://www.cpalius.com/',
         'https://cpalius.com/',
     ];

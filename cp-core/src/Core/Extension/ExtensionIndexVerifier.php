@@ -20,21 +20,21 @@ final class ExtensionIndexVerifier
      *
      * @throws ReleaseSecurityException when the index must not be trusted
      */
-    public function verify(string $body, string $signatureBase64, ?int $highestSerial = null, ?\DateTimeImmutable $now = null): array
+    public function verify(string $body, string $signatureBase64, ?int $highestSerial = null, ?\DateTimeImmutable $now = null, ?string $publicKey = null): array
     {
         if (!\function_exists('sodium_crypto_sign_verify_detached')) {
             throw new ReleaseSecurityException('PHP sodium extension is required to verify the extension index.');
         }
 
         $signature = base64_decode(trim($signatureBase64), true);
-        $key = base64_decode(ReleaseVerifier::PUBLIC_KEY, true);
+        $key = base64_decode($publicKey ?? ReleaseVerifier::PUBLIC_KEY, true);
 
-        if ($signature === false || \strlen($signature) !== \SODIUM_CRYPTO_SIGN_BYTES || $key === false) {
+        if ($signature === false || \strlen($signature) !== \SODIUM_CRYPTO_SIGN_BYTES || $key === false || \strlen($key) !== \SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
             throw new ReleaseSecurityException('The extension index signature is missing or malformed.');
         }
 
         if (!sodium_crypto_sign_verify_detached($signature, $body, $key)) {
-            throw new ReleaseSecurityException('The extension index signature does not match the built-in public key.');
+            throw new ReleaseSecurityException('The extension index signature does not match the publisher key.');
         }
 
         $index = json_decode($body, true);

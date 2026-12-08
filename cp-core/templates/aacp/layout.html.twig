@@ -90,7 +90,7 @@
                        rather than implying the installation is current. #}
                     {% set cp_release = cp_release_status() %}
                     {% if cp_release and cp_release.outdated %}
-                        <a href="{{ cp_release.notes_url|default('https://com.net.tr/CPalius/') }}"
+                        <a href="{{ cp_release.notes_url|default('https://github.com/CPalius/CPalius-Core/releases') }}"
                            target="_blank" rel="noopener"
                            class="mt-1 block font-sans {{ cp_release.critical ? 'text-red-400' : 'text-amber-400' }}">
                             {{ cp_release.critical ? '⚠' : '↑' }}

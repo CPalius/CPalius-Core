@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Core\Localization\LocaleProvider;
+use App\Core\Cache\CacheRebuildManager;
 use App\Core\Localization\TranslationManager;
 use App\Core\Localization\TranslationManagerException;
 use App\Entity\Locale;
@@ -36,6 +37,7 @@ final class LocaleAdminController
         private readonly LocaleProvider $localeProvider,
         private readonly TranslationManager $translationManager,
         private readonly TranslatorInterface $translator,
+        private readonly CacheRebuildManager $cacheRebuild,
     ) {
     }
 
@@ -64,7 +66,7 @@ final class LocaleAdminController
 
             $this->entityManager->persist($locale);
             $this->entityManager->flush();
-            $this->localeProvider->invalidate();
+            $this->languagesChanged();
 
             try {
                 $this->translationManager->seedLocale($code);
@@ -109,7 +111,7 @@ final class LocaleAdminController
             $locale->setNativeName($nativeName);
 
             $this->entityManager->flush();
-            $this->localeProvider->invalidate();
+            $this->languagesChanged();
 
             return new Response('', Response::HTTP_FOUND, ['Location' => '/aacp/languages']);
         }
@@ -139,7 +141,7 @@ final class LocaleAdminController
             $this->entityManager->flush();
         });
 
-        $this->localeProvider->invalidate();
+        $this->languagesChanged();
 
         return new JsonResponse(['success' => true]);
     }
@@ -157,7 +159,7 @@ final class LocaleAdminController
 
         $locale->setIsActive(!$locale->isActive());
         $this->entityManager->flush();
-        $this->localeProvider->invalidate();
+        $this->languagesChanged();
 
         return new JsonResponse(['success' => true, 'isActive' => $locale->isActive()]);
     }
@@ -177,6 +179,13 @@ final class LocaleAdminController
         }
 
         return null;
+    }
+
+    /** Routes are compiled for the active languages (one language = no prefix), so they are rebuilt too. */
+    private function languagesChanged(): void
+    {
+        $this->localeProvider->invalidate();
+        $this->cacheRebuild->clearForModuleToggle();
     }
 
     private function findLocaleOrFail(int $id): Locale
