@@ -257,19 +257,13 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
             return new JsonResponse(['error' => 'session_expired', 'reason' => $reason], Response::HTTP_UNAUTHORIZED);
         }
 
-        return new RedirectResponse($this->loginPath($request).'?session_expired='.$reason);
+        return new RedirectResponse($this->loginPath().'?session_expired='.$reason);
     }
 
-    /**
-     * Send people back to the door they came in by: an operator bounced out of
-     * /aacp onto the public member login has to work out for themselves where
-     * the panel login lives.
-     */
-    private function loginPath(Request $request): string
+    /** One sign-in page for members and staff. */
+    private function loginPath(): string
     {
-        $path = $request->getPathInfo();
-
-        return str_starts_with($path, '/aacp') || str_starts_with($path, '/admin') ? '/login' : '/hesap/giris';
+        return '/hesap/giris';
     }
 
     /** Safe defaults when settings cannot be read, so a settings failure never switches the limits off. */
