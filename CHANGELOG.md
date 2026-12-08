@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.7 - 2026-12-08
+
+One sign-in page, /hesap/giris, for members and staff; /login redirects there, so the captcha is always shown. The AACP user edit form saves again (e-mail, status, roles). Account mail is sent at once instead of waiting for a cron, the user page has a "send mail again" button that shows the mail server's error, and approving a member also marks their address verified. The password rules are all under Settings → Registration.
+
 ## 2.6.6 - 2026-12-08
 
 Passwords: the default is now at least 4 characters with no other rule; length, character types, breach check, history and a new "reject guessable passwords" option stay available under AACP security settings. E-mail verification: the link is sent at once instead of waiting for a queue, a fresh one is sent when an unverified member signs in, nothing is asked while mail is not configured, and the user list shows unverified accounts with a Verify button.

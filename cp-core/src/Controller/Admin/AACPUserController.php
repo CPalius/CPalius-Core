@@ -402,6 +402,27 @@ final class AACPUserController extends AbstractController
         return $this->redirectToRoute('aacp_users');
     }
 
+    #[Route('/aacp/users/{id}/send-mail', name: 'aacp_users_send_mail', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[IsGranted('system.users.manage', message: 'You are not allowed to edit users.', statusCode: 403)]
+    #[RequiresRecentAuth]
+    public function sendMail(int $id, Request $request): Response
+    {
+        $user = $this->findUserOrFail($id);
+
+        if (!$this->isCsrfTokenValid('aacp_user_mail_'.$user->getId(), (string) $request->request->get('_token'))) {
+            throw new BadRequestHttpException($this->translator->trans('aacp.users.invalid_csrf'));
+        }
+
+        try {
+            $this->registrationService->resendAccountMail($user);
+            $this->addFlash('success', $this->translator->trans('aacp.users.resend_verification_success', ['email' => $user->getEmail()]));
+        } catch (\Throwable $e) {
+            $this->addFlash('error', $this->translator->trans('aacp.users.resend_verification_failed', ['reason' => mb_substr($e->getMessage(), 0, 300)]));
+        }
+
+        return $this->redirectToRoute('aacp_users_edit', ['id' => $user->getId()]);
+    }
+
     #[Route('/aacp/users/{id}/delete', name: 'aacp_users_delete', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[IsGranted('system.users.manage', message: 'You are not allowed to delete users.', statusCode: 403)]
     #[RequiresRecentAuth]
