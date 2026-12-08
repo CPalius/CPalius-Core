@@ -53,7 +53,7 @@ final class PasswordPolicyTest extends TestCase
      */
     private function policy(array $settings = [], ?MockResponse $hibp = null): PasswordPolicy
     {
-        $registry = new ArraySettings($settings + ['security.password_breach_check' => false]);
+        $registry = new ArraySettings($settings + ['security.password_breach_check' => false, 'security.password_block_guessable' => true]);
 
         $client = new MockHttpClient(static fn (): MockResponse => $hibp ?? new MockResponse('', ['http_code' => 503]));
 
@@ -74,11 +74,11 @@ final class PasswordPolicyTest extends TestCase
      */
     public static function minLengthSettings(): iterable
     {
-        yield 'unset uses the default' => [[], 10];
+        yield 'unset uses the default' => [[], 4];
         yield 'configured value is honoured' => [['security.password_min_length' => 14], 14];
-        yield 'below the floor is clamped up' => [['security.password_min_length' => 4], 8];
-        yield 'zero is clamped up' => [['security.password_min_length' => 0], 8];
-        yield 'a stored null falls back to the floor' => [['security.password_min_length' => null], 8];
+        yield 'below the floor is clamped up' => [['security.password_min_length' => 2], 4];
+        yield 'zero is clamped up' => [['security.password_min_length' => 0], 4];
+        yield 'a stored null falls back to the floor' => [['security.password_min_length' => null], 4];
         yield 'above the ceiling is clamped down' => [['security.password_min_length' => 500], 128];
     }
 
@@ -96,7 +96,7 @@ final class PasswordPolicyTest extends TestCase
      */
     public static function requiredClassSettings(): iterable
     {
-        yield 'unset uses the default' => [[], 3];
+        yield 'unset uses the default' => [[], 1];
         yield 'configured value is honoured' => [['security.password_required_classes' => 2], 2];
         yield 'zero is clamped up to one' => [['security.password_required_classes' => 0], 1];
         yield 'more than four is clamped down' => [['security.password_required_classes' => 9], 4];
