@@ -199,8 +199,8 @@ final class SecurityAuditorTest extends TestCase
             'flood.autoban' => SecurityFinding::SEVERITY_PASS,
             'waf.allowlist' => SecurityFinding::SEVERITY_LOW,
             'telemetry.security' => SecurityFinding::SEVERITY_MEDIUM,
-            'password.length' => SecurityFinding::SEVERITY_PASS,
-            'password.breach' => SecurityFinding::SEVERITY_PASS,
+            'password.length' => SecurityFinding::SEVERITY_MEDIUM,
+            'password.breach' => SecurityFinding::SEVERITY_MEDIUM,
             'twofactor.enabled' => SecurityFinding::SEVERITY_MEDIUM,
             'session.idle' => SecurityFinding::SEVERITY_LOW,
             'session.sweep' => SecurityFinding::SEVERITY_PASS,
@@ -212,12 +212,12 @@ final class SecurityAuditorTest extends TestCase
         $summary = $auditor->summary($findings);
         self::assertSame(0, $summary[SecurityFinding::SEVERITY_CRITICAL]);
         self::assertSame(0, $summary[SecurityFinding::SEVERITY_HIGH]);
-        self::assertSame(6, $summary[SecurityFinding::SEVERITY_MEDIUM]);
+        self::assertSame(8, $summary[SecurityFinding::SEVERITY_MEDIUM]);
         self::assertSame(4, $summary[SecurityFinding::SEVERITY_LOW]);
-        self::assertSame(9, $summary[SecurityFinding::SEVERITY_PASS]);
+        self::assertSame(7, $summary[SecurityFinding::SEVERITY_PASS]);
 
-        // 6 medium (6 each) + 4 low (2 each) = 44 points off.
-        self::assertSame(56, $auditor->score($findings));
+        // 8 medium (6 each) + 4 low (2 each) = 56 points off.
+        self::assertSame(44, $auditor->score($findings));
     }
 
     /**
@@ -480,6 +480,8 @@ final class SecurityAuditorTest extends TestCase
             'security.aacp_gate_enabled' => true,
             'security.aacp_gate_question' => 'Question?',
             'security.aacp_gate_answer' => 'Answer',
+            'security.password_min_length' => 12,
+            'security.password_breach_check' => true,
         ]);
         $findings = $hardened->run();
 
