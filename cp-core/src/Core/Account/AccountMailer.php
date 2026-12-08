@@ -41,7 +41,7 @@ final class AccountMailer
      *
      * @param array<string, string|int> $parameters
      */
-    public function send(User $user, string $templateKey, array $parameters = [], bool $immediate = false): bool
+    public function send(User $user, string $templateKey, array $parameters = [], bool $immediate = true): bool
     {
         if (!$this->mailer->canSend()) {
             return false;
@@ -65,6 +65,20 @@ final class AccountMailer
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * For an operator who pressed "send again": the same mail, but the transport error comes back to them.
+     *
+     * @param array<string, string|int> $parameters
+     *
+     * @throws Throwable
+     */
+    public function sendOrFail(User $user, string $templateKey, array $parameters = []): void
+    {
+        $mail = $this->templates->render($templateKey, $this->userLocale->resolve($user), $parameters, ['user' => $user]);
+
+        $this->mailer->sendNow($user->getEmail(), $mail->subject, $mail->html, $mail->text);
     }
 
     public function canSend(): bool

@@ -289,6 +289,8 @@ final class AccountRegistrationService
     {
         $user->setStatus(User::STATUS_ACTIVE);
         $user->markRegistrationApproved();
+        // An operator vouched for the account; a verification mail that never arrived must not keep it out.
+        $user->markEmailVerified();
         $this->entityManager->flush();
 
         $this->sendAccountMail($user, CoreMailTemplates::ACCOUNT_APPROVED, [
@@ -319,6 +321,24 @@ final class AccountRegistrationService
 
         // Sent at once: a queued link never arrives on a site with no cron or worker.
         return $this->accountMailer->send($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => $url], true);
+    }
+
+    /**
+     * Operator's "send again": the verification link while the address is unproven, the sign-in link after.
+     *
+     * @throws Throwable the mail transport's own error
+     */
+    public function resendAccountMail(User $user): void
+    {
+        if ($user->isEmailVerified()) {
+            $this->accountMailer->sendOrFail($user, CoreMailTemplates::ACCOUNT_APPROVED, ['login_url' => $this->accountMailer->loginUrl()]);
+
+            return;
+        }
+
+        $user->setEmailVerificationToken($this->generateToken());
+        $this->entityManager->flush();
+        $this->accountMailer->sendOrFail($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => (string) $this->buildVerificationUrl($user)]);
     }
 
     /** A member who proved the password but not the inbox gets a fresh link, at most every five minutes. */

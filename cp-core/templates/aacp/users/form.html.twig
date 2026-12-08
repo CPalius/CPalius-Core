@@ -109,18 +109,12 @@
                             {% include '@Theme/forum/partials/_avatar.html.twig' with {name: user.fullName, user: user, size: 'lg', square: true} %}
                         {% endif %}
                     </div>
-                    <form method="post" action="{{ path('aacp_users_avatar', {id: user.id}) }}" enctype="multipart/form-data">
-                        <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_avatar_' ~ user.id) }}">
-                        <label class="btn btn-sm btn-neutral !border-white/10 !text-slate-300 hover:!bg-white/5 w-full">
+                                            <label class="btn btn-sm btn-neutral !border-white/10 !text-slate-300 hover:!bg-white/5 w-full">
                             {{ 'aacp.users.profile.select_avatar'|trans }}
-                            <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden data-autosubmit>
+                            <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden data-autosubmit form="user-avatar-upload">
                         </label>
-                    </form>
                     {% if avatarUrl %}
-                        <form method="post" action="{{ path('aacp_users_avatar_remove', {id: user.id}) }}" class="mt-2">
-                            <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_avatar_remove_' ~ user.id) }}">
-                            <button type="submit" class="btn btn-sm btn-ghost w-full">{{ 'account.profile.avatar_remove'|trans }}</button>
-                        </form>
+                        <button type="submit" form="user-avatar-remove" class="btn btn-sm btn-ghost w-full mt-2">{{ 'account.profile.avatar_remove'|trans }}</button>
                     {% endif %}
                 </twig:cp:card>
             {% endif %}
@@ -165,6 +159,28 @@
         </div>
     </div>
     {{ form_end(form) }}
+
+    {% if user %}
+        <form id="user-avatar-upload" method="post" action="{{ path('aacp_users_avatar', {id: user.id}) }}" enctype="multipart/form-data">
+            <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_avatar_' ~ user.id) }}">
+        </form>
+        <form id="user-avatar-remove" method="post" action="{{ path('aacp_users_avatar_remove', {id: user.id}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_avatar_remove_' ~ user.id) }}">
+        </form>
+
+        <div class="mt-sp-md flex flex-wrap gap-2">
+            <form method="post" action="{{ path('aacp_users_send_mail', {id: user.id}) }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_mail_' ~ user.id) }}">
+                <button type="submit" class="btn btn-sm btn-neutral">{{ 'aacp.users.resend_verification_action'|trans }}</button>
+            </form>
+            {% if not user.emailVerified %}
+                <form method="post" action="{{ path('aacp_users_verify_email', {id: user.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_verify_' ~ user.id) }}">
+                    <button type="submit" class="btn btn-sm btn-neutral">{{ 'aacp.users.verify_email_action'|trans }}</button>
+                </form>
+            {% endif %}
+        </div>
+    {% endif %}
 
     {% if isEdit and user and overrideView %}
         <div class="mt-sp-md">
