@@ -21,7 +21,9 @@ use App\Core\Version\ReleaseChecker;
 use App\Core\Version\Service\AtomicUpdateInstaller;
 use App\Core\Version\Service\DatabaseUpdateGuard;
 use Symfony\Component\Filesystem\Filesystem;
+use App\Core\Webhook\SsrfGuard;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 /**
  * Installs and updates a free module or theme from the signed extension index.
@@ -87,12 +89,18 @@ final class ExtensionInstaller
             return $fail('Not compatible with this installation: '.implode(', ', $problems));
         }
 
-        $zipUrl = ReleaseChecker::FEED.ltrim((string) ($meta['zip'] ?? ''), '/');
-        $sha256 = strtolower((string) ($meta['sha256'] ?? ''));
-
-        // Public packages live under <type>/, a private channel's under channels/<that channel>/<type>/ (see ExtensionCatalogue::mergeChannel).
+        // Public packages live under <type>/ on the project's store, a private channel's under
+        // channels/<that channel>/<type>/ on the channel's server (see ExtensionCatalogue::mergeChannel).
         $channel = \is_string($entry['channel'] ?? null) ? $entry['channel'] : '';
-        $allowed = ReleaseChecker::FEED.($channel !== '' ? 'channels/'.$channel.'/' : '').$type.'/';
+        $base = $channel !== '' && \is_string($entry['base'] ?? null) ? $entry['base'] : ReleaseChecker::STORE;
+
+        if ($channel !== '' && $base !== $this->catalogue->channelBase()) {
+            return $fail('The update channel has changed. Check for updates again.');
+        }
+
+        $zipUrl = $base.ltrim((string) ($meta['zip'] ?? ''), '/');
+        $sha256 = strtolower((string) ($meta['sha256'] ?? ''));
+        $allowed = $base.($channel !== '' ? 'channels/'.$channel.'/' : '').$type.'/';
         if (!str_starts_with($zipUrl, $allowed) || str_contains($zipUrl, '..') || preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
             return $fail('The catalogue entry has no usable package address or checksum.');
         }
@@ -271,6 +279,13 @@ final class ExtensionInstaller
     private function download(string $url, string $target): void
     {
         $client = HttpClient::create(['timeout' => self::DOWNLOAD_TIMEOUT, 'max_duration' => self::DOWNLOAD_TIMEOUT * 2, 'headers' => ['User-Agent' => 'CPalius/'.CpVersion::VERSION]]);
+
+        // A package from another channel server: no private-network targets and no redirects.
+        if (!str_starts_with($url, ReleaseChecker::STORE)) {
+            (new SsrfGuard())->assertSafeUrl($url);
+            $client = new NoPrivateNetworkHttpClient($client->withOptions(['max_redirects' => 0]));
+        }
+
         $response = $client->request('GET', $url);
 
         if ($response->getStatusCode() !== 200) {
