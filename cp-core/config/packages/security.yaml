@@ -27,16 +27,16 @@ security:
             user_checker: App\Core\Security\AccountUserChecker
 
             form_login:
-                login_path: admin_login
+                login_path: account_login
                 check_path: admin_login
-                default_target_path: admin_dashboard
+                default_target_path: site_home
                 enable_csrf: true
                 # Off-origin _target_path / session target is refused by this handler.
                 success_handler: App\Core\Security\Http\SameOriginAuthenticationSuccessHandler
 
             logout:
                 path: admin_logout
-                target: admin_login
+                target: account_login
 
             # Activate different ways to authenticate:
             # https://symfony.com/doc/current/security.html#the-firewall

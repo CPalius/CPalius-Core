@@ -71,7 +71,8 @@ final class AccountController extends AbstractController
     #[Route('/hesap/giris', name: 'account_login', methods: ['GET'])]
     public function login(Request $request, AuthenticationUtils $authenticationUtils, SettingsRegistry $settings): Response
     {
-        if ($this->getUser() !== null) {
+        // Only a full sign-in has nothing left to do here; a lesser session must still reach the form.
+        if ($this->isGranted('IS_AUTHENTICATED_FULLY')) {
             return $this->redirectToRoute('site_home');
         }
 
