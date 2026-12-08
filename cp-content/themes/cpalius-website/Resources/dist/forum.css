@@ -4107,3 +4107,8 @@ blockquote.cp-quote-post-0,
 @media (max-width: 760px) {
   .forum-cards { grid-template-columns: 1fr; }
 }
+
+/* tables written in the post editor */
+.forum-post__body figure.table { margin: 0 0 1em; overflow-x: auto; }
+.forum-post__body table { width: 100%; border-collapse: collapse; }
+.forum-post__body th, .forum-post__body td { border: 1px solid var(--cp-border, rgba(127,127,127,.3)); padding: .45rem .6rem; text-align: left; color: var(--cp-text); }

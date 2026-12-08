@@ -4643,3 +4643,4 @@ aacp.store.confirm_approve: "Approve the update of {name}? It asks for new permi
 aacp.store.approve_update: "Approve and update"
 aacp.store.flash.approval_waiting: "{count} add-on update(s) ask for new permissions and were left for you to approve one by one."
 aacp.addons.status.incompatible: "Incompatible"
+notification.mail.open_item: "View"
