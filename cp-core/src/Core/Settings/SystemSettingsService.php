@@ -308,7 +308,6 @@ final class SystemSettingsService
                 ['module' => 'core', 'group' => 'security.headers'],
                 ['module' => 'core', 'group' => 'security.waf'],
                 ['module' => 'core', 'group' => 'security.flood'],
-                ['module' => 'core', 'group' => 'security.password'],
                 ['module' => 'core', 'group' => 'security.twofactor'],
                 ['module' => 'core', 'group' => 'security.aacp'],
                 ['module' => 'core', 'group' => 'security.session'],
@@ -318,13 +317,12 @@ final class SystemSettingsService
                 ['module' => 'core', 'group' => 'security.headers'],
                 ['module' => 'core', 'group' => 'security.waf'],
                 ['module' => 'core', 'group' => 'security.flood'],
-                ['module' => 'core', 'group' => 'security.password'],
                 ['module' => 'core', 'group' => 'security.twofactor'],
                 ['module' => 'core', 'group' => 'security.aacp'],
                 ['module' => 'core', 'group' => 'security.session'],
             ],
             'telemetry' => [['module' => 'core', 'group' => 'telemetry']],
-            'registration' => [['module' => 'account', 'group' => 'account.registration']],
+            'registration' => [['module' => 'account', 'group' => 'account.registration'], ['module' => 'account', 'group' => 'account.password']],
             'locales' => null,
             default => null,
         };
@@ -343,7 +341,7 @@ final class SystemSettingsService
 
         foreach ($grouped as $definitions) {
             foreach ($definitions as $definition) {
-                if ($definition->module === 'account' && $definition->group === 'account.registration') {
+                if ($definition->module === 'account' && in_array($definition->group, ['account.registration', 'account.password'], true)) {
                     continue;
                 }
 
