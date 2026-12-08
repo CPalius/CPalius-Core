@@ -110,7 +110,7 @@ final class PasswordResetController extends AbstractController
 
                 $this->addFlash('success', $this->translator->trans('account.password_reset.done'));
 
-                return $this->redirectToRoute('admin_login');
+                return $this->redirectToRoute('account_login');
             }
         }
 

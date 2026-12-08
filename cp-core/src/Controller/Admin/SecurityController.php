@@ -4,31 +4,21 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
-use App\Core\Settings\SettingsRegistry;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
 final class SecurityController extends AbstractController
 {
+    /**
+     * There is one sign-in page, /hesap/giris, for members and staff alike. This path stays as the
+     * form's POST target (the firewall answers it) and sends old bookmarks to that page.
+     */
     #[Route('/login', name: 'admin_login', methods: ['GET', 'POST'])]
-    public function login(Request $request, AuthenticationUtils $authenticationUtils, SettingsRegistry $settings): Response
+    public function login(Request $request): Response
     {
-        // Only a full sign-in has nothing left to do here. A remember-me session is sent back to this form by /aacp
-        // (IS_AUTHENTICATED_FULLY); bouncing it to the dashboard would leave the panel unreachable.
-        if ($this->isGranted('IS_AUTHENTICATED_FULLY')) {
-            return $this->redirectToRoute('admin_dashboard');
-        }
-
-        $siteName = trim((string) $settings->getForLocale('core.site_name', $request->getLocale(), ''));
-
-        return $this->render('admin/login.html.twig', [
-            'last_username' => $authenticationUtils->getLastUsername(),
-            'error' => $authenticationUtils->getLastAuthenticationError(),
-            'siteName' => $siteName !== '' ? $siteName : 'CPalius CMF',
-        ]);
+        return $this->redirectToRoute('account_login', $request->query->all());
     }
 
     /**
