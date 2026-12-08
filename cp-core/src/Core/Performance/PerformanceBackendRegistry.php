@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Performance;
 
 use App\Core\OriginCache\OriginCacheStore;
+use App\Core\Settings\SettingSecretCodec;
 use App\Core\Settings\SettingsRegistry;
 use App\Entity\PerformanceBackendStatus;
 use App\Entity\Setting;
@@ -49,6 +50,8 @@ final class PerformanceBackendRegistry implements ResetInterface
         private readonly SettingRepository $settingRepository,
         private readonly PerformanceBackendStatusRepository $statusRepository,
         private readonly EntityManagerInterface $entityManager,
+        private readonly CacheBackendSwitch $backendSwitch,
+        private readonly SettingSecretCodec $secretCodec,
     ) {
         $this->checkers = [
             $redisConnectionTester,
@@ -155,7 +158,7 @@ final class PerformanceBackendRegistry implements ResetInterface
                 $this->entityManager->persist($setting);
             }
 
-            $setting->setSettingValue($value);
+            $setting->setSettingValue($field === 'password' ? $this->secretCodec->seal($value) : $value);
         }
 
         $this->entityManager->flush();
@@ -179,6 +182,11 @@ final class PerformanceBackendRegistry implements ResetInterface
             $this->originCacheStore->disable();
         }
 
+        // Changed address of a backend that is already in use.
+        if ($result->success && $status->isEnabled() && $this->backendSwitch->handles($backendId)) {
+            $this->backendSwitch->enable($backendId, $merged);
+        }
+
         return $result;
     }
 
@@ -191,6 +199,10 @@ final class PerformanceBackendRegistry implements ResetInterface
 
         if ($status === null || !$status->isLastTestSuccess()) {
             throw new \DomainException('aacp.performance.enable_requires_success_test');
+        }
+
+        if ($this->backendSwitch->handles($backendId)) {
+            $this->backendSwitch->enable($backendId, $this->getConfig($backendId));
         }
 
         $status->setIsEnabled(true);
@@ -206,6 +218,10 @@ final class PerformanceBackendRegistry implements ResetInterface
         $status = $this->getStatus($backendId);
         if ($status === null) {
             return;
+        }
+
+        if ($this->backendSwitch->handles($backendId)) {
+            $this->backendSwitch->disable($backendId);
         }
 
         $status->setIsEnabled(false);

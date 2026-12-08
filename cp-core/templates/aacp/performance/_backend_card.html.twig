@@ -72,6 +72,10 @@
             {% endfor %}
         </div>
 
+        {% if backendId in ['redis', 'memcached'] %}
+            <p class="text-fs-xs text-slate-500">{{ 'aacp.performance.switch_hint'|trans }}</p>
+        {% endif %}
+
         <div class="flex items-center gap-2">
             <button type="button" class="btn btn-sm btn-secondary" data-performance-action="test">
                 {{ 'aacp.performance.action.test'|trans }}

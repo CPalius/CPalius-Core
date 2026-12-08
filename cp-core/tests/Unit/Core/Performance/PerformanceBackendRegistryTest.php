@@ -6,7 +6,10 @@ namespace App\Tests\Unit\Core\Performance;
 
 use App\Core\Localization\LocaleProvider;
 use App\Core\OriginCache\OriginCacheStore;
+use App\Core\Performance\CacheBackendSwitch;
 use App\Core\Performance\MemcachedConnectionTester;
+use App\Core\Security\SecretBox;
+use App\Core\Settings\SettingSecretCodec;
 use App\Core\Performance\NginxPageSpeedStatusChecker;
 use App\Core\Performance\OriginCacheChecker;
 use App\Core\Performance\PerformanceBackendRegistry;
@@ -95,6 +98,9 @@ final class PerformanceBackendRegistryTest extends TestCase
             $settingRepository,
             $statusRepository,
             $entityManager,
+            // Never exercised on the 'varnish' path; the switch class is final.
+            (new \ReflectionClass(CacheBackendSwitch::class))->newInstanceWithoutConstructor(),
+            new SettingSecretCodec(new SecretBox('test-secret')),
         );
 
         $registry->saveConfigAndTest('varnish', [

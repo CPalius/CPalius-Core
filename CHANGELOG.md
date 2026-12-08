@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.4 - 2026-12-08
+
+Redis and Memcached are now optional: a site runs on PHP and a database alone, with cache and sessions in files, and moves to Redis only when you enable it under AACP → Performance. Random sign-outs caused by a very small Redis timeout are fixed: the session connection waits at least one second, retries once and logs when it falls back to files.
+
 ## 2.6.3 - 2026-12-08
 
 Core updates now come from the GitHub releases of CPalius-Core, and the module and theme store moved to updateserver.comez.dev. A private channel can live on your own server: set its name, address and, if you sign it yourself, its public key. A site with one active language no longer has /tr in its addresses (old links are redirected), and a database password with special characters no longer breaks installation.
