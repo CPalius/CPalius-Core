@@ -222,56 +222,64 @@ use App\Core\Annotation\CpSetting;
     label: 'aacp.security.password_min_length',
     type: 'integer',
     default: 4,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_required_classes',
     label: 'aacp.security.password_required_classes',
     type: 'integer',
     default: 1,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_breach_check',
     label: 'aacp.security.password_breach_check',
     type: 'checkbox',
     default: false,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_breach_fail_closed',
     label: 'aacp.security.password_breach_fail_closed',
     type: 'checkbox',
     default: false,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_history_depth',
     label: 'aacp.security.password_history_depth',
     type: 'integer',
     default: 0,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_max_age_days',
     label: 'aacp.security.password_max_age_days',
     type: 'integer',
     default: 0,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_block_guessable',
     label: 'aacp.security.password_block_guessable',
     type: 'checkbox',
     default: false,
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.password_denylist',
     label: 'aacp.security.password_denylist',
     type: 'textarea',
     default: '',
-    group: 'security.password',
+    module: 'account',
+    group: 'account.password',
 )]
 #[CpSetting(
     key: 'security.twofactor_enabled',
