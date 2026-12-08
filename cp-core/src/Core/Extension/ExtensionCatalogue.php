@@ -11,11 +11,13 @@ use App\Core\Theme\ThemeRegistry;
 use App\Core\Version\CpVersion;
 use App\Core\Version\ReleaseChecker;
 use App\Core\Version\Service\ReleaseSecurityException;
+use App\Core\Webhook\SsrfGuard;
 use App\Entity\Setting;
 use App\Repository\SettingRepository;
 use Composer\Semver\Semver;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 /**
  * The signed list of installable modules and themes, and how it compares with this installation.
@@ -27,8 +29,8 @@ use Symfony\Component\HttpClient\HttpClient;
  */
 final class ExtensionCatalogue
 {
-    public const INDEX_URL = ReleaseChecker::FEED.'extensions/index.json';
-    public const SIGNATURE_URL = ReleaseChecker::FEED.'extensions/index.sig';
+    public const INDEX_URL = ReleaseChecker::STORE.'extensions/index.json';
+    public const SIGNATURE_URL = ReleaseChecker::STORE.'extensions/index.sig';
 
     private const KEY = 'update.extensions.index';
     private const ERROR_KEY = 'update.extensions.error';
@@ -73,21 +75,31 @@ final class ExtensionCatalogue
             return 'Extension index check failed, keeping the last copy: '.$e->getMessage();
         }
 
-        // A site on a private update channel also reads that channel's own signed index (same key, its own serial):
-        // its entries replace the public ones, so a channel can ship premium or site-only modules and themes.
-        // A channel without an index is normal; a channel index that fails verification is ignored, never merged.
+        // A site on a private update channel also reads that channel's own signed index (its own server, key and
+        // serial): a channel ships premium or site-only modules and themes. A channel without an index is normal;
+        // a channel index that fails verification is ignored, never merged.
+        $index = self::withoutChannelMarks($index);
         $channelNote = '';
         $channel = $this->channel();
         if ($channel !== '') {
+            $base = $this->channelBase();
+            $publicKey = $this->channelPublicKey();
+            $source = self::channelSource($base, $channel, $publicKey);
+
             try {
-                $client ??= $this->client();
-                $base = ReleaseChecker::FEED.'channels/'.$channel.'/extensions/';
+                $channelClient = $this->channelClient($base);
+                // The rollback memory belongs to one publisher: another server or key starts its own count.
+                $previous = $this->stored()['index'] ?? [];
+                $sameSource = !isset($previous['channel_source']) || $previous['channel_source'] === $source;
+                $folder = $base.'channels/'.$channel.'/extensions/';
                 $channelIndex = $this->verifier->verify(
-                    $this->fetch($client, $base.'index.json'),
-                    $this->fetch($client, $base.'index.sig'),
-                    (int) ($this->stored()['index']['channel_serial'] ?? 0) ?: null,
+                    $this->fetch($channelClient, $folder.'index.json'),
+                    $this->fetch($channelClient, $folder.'index.sig'),
+                    $sameSource ? ((int) ($previous['channel_serial'] ?? 0) ?: null) : null,
+                    publicKey: $publicKey !== '' ? $publicKey : null,
                 );
-                $index = self::mergeChannel($index, $channelIndex, $channel);
+                $index = self::mergeChannel($index, $channelIndex, $channel, $base, $publicKey !== '');
+                $index['channel_source'] = $source;
                 $channelNote = ' + channel '.$channel.' (serial '.(int) ($channelIndex['serial'] ?? 0).')';
             } catch (ReleaseSecurityException $e) {
                 $channelNote = ' (channel index refused: '.$e->getMessage().')';
@@ -112,21 +124,60 @@ final class ExtensionCatalogue
         return preg_match('/^[a-z0-9][a-z0-9-]{5,63}$/', $raw) === 1 ? $raw : '';
     }
 
+    /** Where the private channel lives: the address the administrator set, otherwise the project's store. */
+    public function channelBase(): string
+    {
+        $url = ReleaseChecker::normalizeChannelUrl((string) ($this->settingsRegistry->getRaw(ReleaseChecker::CHANNEL_URL_KEY) ?? ''));
+
+        return $url !== null && $url !== '' ? $url : ReleaseChecker::STORE;
+    }
+
+    private function channelPublicKey(): string
+    {
+        return trim((string) ($this->settingsRegistry->getRaw(ReleaseChecker::CHANNEL_PUBLIC_KEY) ?? ''));
+    }
+
+    private static function channelSource(string $base, string $channel, string $publicKey): string
+    {
+        return $base.'channels/'.$channel.'/|'.$publicKey;
+    }
+
     /**
-     * Channel entries win over public ones of the same type and name. Package paths must stay inside the channel's
-     * own folder on the server, so a channel index cannot point a site at another channel's or the public files.
+     * "channel" and "base" are written by this site only; an index must not be able to claim them.
+     *
+     * @param array<string, mixed> $index
+     *
+     * @return array<string, mixed>
+     */
+    private static function withoutChannelMarks(array $index): array
+    {
+        foreach (self::TYPES as $type) {
+            foreach ((array) ($index[$type] ?? []) as $name => $entry) {
+                if (\is_array($entry)) {
+                    unset($index[$type][$name]['channel'], $index[$type][$name]['base']);
+                }
+            }
+        }
+
+        return $index;
+    }
+
+    /**
+     * Channel entries win over public ones of the same type and name, unless the channel is signed by someone
+     * else's key: another publisher may add packages but never take over one the project's store lists. Package
+     * paths must stay inside the channel's own folder on its server.
      *
      * @param array<string, mixed> $public
      * @param array<string, mixed> $channelIndex
      *
      * @return array<string, mixed>
      */
-    private static function mergeChannel(array $public, array $channelIndex, string $channel): array
+    private static function mergeChannel(array $public, array $channelIndex, string $channel, string $base, bool $foreignKey): array
     {
         $prefix = 'channels/'.$channel.'/';
         foreach (self::TYPES as $type) {
             foreach ((array) ($channelIndex[$type] ?? []) as $name => $entry) {
-                if (!\is_string($name) || !\is_array($entry)) {
+                if (!\is_string($name) || !\is_array($entry) || ($foreignKey && isset($public[$type][$name]))) {
                     continue;
                 }
                 foreach ((array) ($entry['versions'] ?? []) as $v => $meta) {
@@ -135,12 +186,33 @@ final class ExtensionCatalogue
                         unset($entry['versions'][$v]);
                     }
                 }
-                $public[$type][$name] = $entry + ['channel' => $channel];
+                $public[$type][$name] = array_merge($entry, ['channel' => $channel, 'base' => $base]);
             }
         }
         $public['channel_serial'] = (int) ($channelIndex['serial'] ?? 0);
 
         return $public;
+    }
+
+    /**
+     * A server the administrator typed is untrusted: no private-network targets, no redirects, bounded size.
+     */
+    private function channelClient(string $base): \Symfony\Contracts\HttpClient\HttpClientInterface
+    {
+        if ($base === ReleaseChecker::STORE) {
+            return $this->client();
+        }
+
+        (new SsrfGuard())->assertSafeUrl($base);
+
+        return new NoPrivateNetworkHttpClient($this->client()->withOptions([
+            'max_redirects' => 0,
+            'on_progress' => static function (int $downloaded): void {
+                if ($downloaded > self::MAX_IMAGE_BYTES) {
+                    throw new \RuntimeException('Payload too large.');
+                }
+            },
+        ]));
     }
 
     public function refreshIfStale(int $maxAgeSeconds = 3600): void
@@ -534,8 +606,6 @@ final class ExtensionCatalogue
      */
     private function cacheScreenshots(array $index): void
     {
-        $client = $this->client();
-
         foreach (self::TYPES as $type) {
             foreach ((array) ($index[$type] ?? []) as $name => $entry) {
                 $shot = \is_array($entry) ? ($entry['screenshot'] ?? null) : null;
@@ -555,7 +625,8 @@ final class ExtensionCatalogue
                 }
 
                 try {
-                    $response = $client->request('GET', ReleaseChecker::FEED.$path);
+                    $base = \is_string($entry['base'] ?? null) ? $entry['base'] : ReleaseChecker::STORE;
+                    $response = $this->channelClient($base)->request('GET', $base.$path);
                     $data = $response->getStatusCode() === 200 ? $response->getContent(false) : '';
                 } catch (\Throwable) {
                     continue;
@@ -610,6 +681,11 @@ final class ExtensionCatalogue
 
         if ($response->getStatusCode() !== 200) {
             throw new \RuntimeException('HTTP '.$response->getStatusCode().' for '.$url);
+        }
+
+        // Some servers answer a missing file with 200 and an HTML page; that is "no index", not a bad signature.
+        if (str_contains(strtolower((string) ($response->getHeaders(false)['content-type'][0] ?? '')), 'html')) {
+            throw new \RuntimeException('No index file at '.$url);
         }
 
         $body = $response->getContent(false);

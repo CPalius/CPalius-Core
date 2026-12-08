@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Core\Annotation\CpAdminMenu;
+use App\Core\Cache\CacheRebuildManager;
 use App\Core\Localization\Contract\UiStringTranslatorInterface;
 use App\Core\Localization\LanguageCatalog;
 use App\Core\Localization\LocaleProvider;
@@ -42,6 +43,7 @@ final class AACPLanguageController extends AbstractController
         private readonly TranslationManager $translations,
         private readonly EntityManagerInterface $entityManager,
         private readonly TranslatorInterface $translator,
+        private readonly CacheRebuildManager $cacheRebuild,
         private readonly ?UiStringTranslatorInterface $aiTranslator = null,
     ) {
     }
@@ -103,7 +105,7 @@ final class AACPLanguageController extends AbstractController
         $locale->setSortOrder($this->locales->countAll());
         $this->entityManager->persist($locale);
         $this->entityManager->flush();
-        $this->provider->invalidate();
+        $this->languagesChanged();
 
         try {
             $this->translations->seedLocale($code);
@@ -135,7 +137,7 @@ final class AACPLanguageController extends AbstractController
             $locale->setIsDefault(true);
             $this->entityManager->flush();
         });
-        $this->provider->invalidate();
+        $this->languagesChanged();
 
         $this->addFlash('success', $this->translator->trans('aacp.languages.flash.default', ['name' => $locale->getName()]));
 
@@ -156,7 +158,7 @@ final class AACPLanguageController extends AbstractController
 
         $locale->setIsActive(!$locale->isActive());
         $this->entityManager->flush();
-        $this->provider->invalidate();
+        $this->languagesChanged();
 
         return $this->redirectToRoute('aacp_languages_index');
     }
@@ -192,7 +194,7 @@ final class AACPLanguageController extends AbstractController
         // restored (or re-added) language comes back with its texts.
         $this->entityManager->remove($locale);
         $this->entityManager->flush();
-        $this->provider->invalidate();
+        $this->languagesChanged();
 
         $this->addFlash('success', $this->translator->trans('aacp.languages.flash.deleted', ['name' => $locale->getName()]));
 
@@ -310,6 +312,13 @@ final class AACPLanguageController extends AbstractController
         }
 
         return null;
+    }
+
+    /** Routes are compiled for the active languages (one language = no prefix), so they are rebuilt too. */
+    private function languagesChanged(): void
+    {
+        $this->provider->invalidate();
+        $this->cacheRebuild->clearForModuleToggle();
     }
 
     private function find(int $id): Locale

@@ -31,9 +31,9 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 #[CoversClass(PatchChecker::class)]
 final class PatchInstallerTest extends IntegrationTestCase
 {
-    private const SOURCE = 'https://com.net.tr/CPalius/patches/files/v9.9.9/';
-    private const INDEX_URL = 'https://com.net.tr/CPalius/patches/index.json';
-    private const MANIFEST_URL = 'https://com.net.tr/CPalius/patches/9.9.9.json';
+    private const SOURCE = 'https://raw.githubusercontent.com/CPalius/CPalius-Core/v9.9.9/';
+    private const INDEX_URL = 'https://github.com/CPalius/CPalius-Core/releases/latest/download/patches.json';
+    private const MANIFEST_URL = 'https://github.com/CPalius/CPalius-Core/releases/download/v9.9.9/patch-9.9.9.json';
 
     private const VERSION_FILE = 'cp-core/src/Core/Version/CpVersion.php';
     private const TOUCHED_FILE = 'cp-core/src/Core/Example/Touched.php';

@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PatchManifest::class)]
 final class PatchManifestTest extends TestCase
 {
-    private const SOURCE = 'https://com.net.tr/CPalius/patches/files/v1.1.1/';
+    private const SOURCE = 'https://raw.githubusercontent.com/CPalius/CPalius-Core/v1.1.1/';
 
     /**
      * @param array<string, mixed> $overrides
@@ -90,7 +90,7 @@ final class PatchManifestTest extends TestCase
     {
         $this->expectExceptionMessageMatches('/base URL ending/');
 
-        self::parse(['source' => 'https://com.net.tr/CPalius/patches/files/main']);
+        self::parse(['source' => 'https://raw.githubusercontent.com/CPalius/CPalius-Core/main']);
     }
 
     public function testRefusesAFileWithoutAUsableDigest(): void

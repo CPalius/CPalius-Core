@@ -7,6 +7,7 @@ namespace App\Core\Version;
 use App\Core\Settings\SettingsRegistry;
 use App\Core\Version\Service\ReleaseSecurityException;
 use App\Core\Version\Service\ReleaseVerifier;
+use App\Core\Webhook\SsrfGuard;
 use App\Entity\Setting;
 use App\Repository\SettingRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,17 +40,28 @@ final class ReleaseChecker
     /** Optional private channel (a hard-to-guess name) this installation also follows. */
     public const CHANNEL_KEY = 'update.core.channel';
 
-    /**
-     * The update server: latest.json, versions.json, releases/, patches/ and
-     * packages/ all live under this one base. Moved off GitHub in 2.2.29 --
-     * CPalius-Core is a private repository, so the release archives GitHub
-     * pointed at answered 404 to every installation. Everything an
-     * installation downloads must start with this prefix (or the project's
-     * own domain); nothing else is trusted.
-     */
-    public const FEED = 'https://com.net.tr/CPalius/';
+    /** The server that private channel lives on; empty means STORE. */
+    public const CHANNEL_URL_KEY = 'update.channel.url';
 
-    private const SOURCE = self::FEED.'latest.json';
+    /** Ed25519 key (base64) that signs that channel; empty means the key built into the core. */
+    public const CHANNEL_PUBLIC_KEY = 'update.channel.public_key';
+
+    /**
+     * The core has exactly one source: the project's GitHub releases. latest.json
+     * and patches.json are assets of the newest release, the archive and the notes
+     * are assets of their own tag. Core code is never taken from a channel server.
+     */
+    public const CORE_REPOSITORY = 'https://github.com/CPalius/CPalius-Core/';
+    public const CORE_FEED = self::CORE_REPOSITORY.'releases/latest/download/';
+    public const CORE_DOWNLOADS = self::CORE_REPOSITORY.'releases/download/';
+
+    /** The public module and theme store, and the default home of private channels. */
+    public const STORE = 'https://updateserver.comez.dev/CPalius/';
+
+    /** @deprecated since 2.6.3, kept so modules installed before it still load; use STORE or CORE_DOWNLOADS. */
+    public const FEED = self::STORE;
+
+    private const SOURCE = self::CORE_FEED.'latest.json';
 
     /** Give up quickly — cron should not hang on an unreachable host. */
     private const TIMEOUT_SECONDS = 8;
@@ -213,23 +225,15 @@ final class ReleaseChecker
      */
     private function noteUrls(string $version, ?string $locale): array
     {
-        // A release published only on a private channel keeps its notes under that channel.
-        $bases = [];
-        if ($this->channel() !== '') {
-            $bases[] = self::FEED.'channels/'.$this->channel().'/releases/';
-        }
-        $bases[] = self::FEED.'releases/';
-
+        $base = self::CORE_DOWNLOADS.'v'.$version.'/';
         $urls = [];
 
-        foreach ($bases as $base) {
-            foreach ($this->localeCandidates($locale) as $candidate) {
-                $urls[] = $base.$version.'-'.$candidate.'.md';
-            }
-
-            // The default file is always the last resort and always English.
-            $urls[] = $base.$version.'.md';
+        foreach ($this->localeCandidates($locale) as $candidate) {
+            $urls[] = $base.$version.'-'.$candidate.'.md';
         }
+
+        // The default file is always the last resort and always English.
+        $urls[] = $base.$version.'.md';
 
         return $urls;
     }
@@ -351,21 +355,95 @@ final class ReleaseChecker
     }
 
     /**
-     * Switches the private channel (modules and themes only).
+     * The channel server this installation was pointed at, or an empty string for STORE.
      */
-    public function changeChannel(string $channel): bool
+    public function channelUrl(): string
+    {
+        return self::normalizeChannelUrl((string) ($this->settingsRegistry->getRaw(self::CHANNEL_URL_KEY) ?? '')) ?? '';
+    }
+
+    public function channelPublicKey(): string
+    {
+        return self::normalizePublicKey((string) ($this->settingsRegistry->getRaw(self::CHANNEL_PUBLIC_KEY) ?? '')) ?? '';
+    }
+
+    /**
+     * Switches the private channel (modules and themes only). An empty name clears all three values.
+     *
+     * Returns false, storing nothing, when any value is unusable: a silently dropped address would send the site
+     * to a different server than the one the administrator typed.
+     */
+    public function changeChannel(string $channel, string $url = '', string $publicKey = ''): bool
     {
         $channel = strtolower(trim($channel));
+        $url = trim($url);
+        $publicKey = trim($publicKey);
 
-        if ($channel !== '' && preg_match('/^[a-z0-9][a-z0-9-]{5,63}$/', $channel) !== 1) {
-            return false;
+        if ($channel === '') {
+            $url = $publicKey = '';
+        } else {
+            $url = self::normalizeChannelUrl($url);
+            $publicKey = self::normalizePublicKey($publicKey);
+
+            if (preg_match('/^[a-z0-9][a-z0-9-]{5,63}$/', $channel) !== 1 || $url === null || $publicKey === null) {
+                return false;
+            }
+
+            if ($url !== '') {
+                try {
+                    (new SsrfGuard())->assertSafeUrl($url);
+                } catch (\InvalidArgumentException) {
+                    return false;
+                }
+            }
         }
 
         // The core no longer depends on the channel, so the stored core release (and its anti-rollback memory) stays.
         $this->store(self::CHANNEL_KEY, $channel);
+        $this->store(self::CHANNEL_URL_KEY, $url);
+        $this->store(self::CHANNEL_PUBLIC_KEY, $publicKey);
         $this->store(self::ERROR_KEY, '');
 
         return true;
+    }
+
+    /**
+     * Accepts "ali.de/CPalius" or a full https URL and returns it with a trailing slash; '' stays '' and
+     * anything else (another scheme, credentials, query, "..") is null.
+     */
+    public static function normalizeChannelUrl(string $url): ?string
+    {
+        $url = trim($url);
+
+        if ($url === '') {
+            return '';
+        }
+
+        if (!str_contains($url, '://')) {
+            $url = 'https://'.$url;
+        }
+
+        $url = rtrim($url, '/').'/';
+
+        if (\strlen($url) > 200 || str_contains($url, '..')
+            || preg_match('~^https://[A-Za-z0-9.-]+(:\d{1,5})?/([A-Za-z0-9._\~-]+/)*$~D', $url) !== 1) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    private static function normalizePublicKey(string $key): ?string
+    {
+        $key = trim($key);
+
+        if ($key === '') {
+            return '';
+        }
+
+        $raw = base64_decode($key, true);
+
+        return $raw !== false && \strlen($raw) === 32 ? $key : null;
     }
 
     /**
@@ -419,10 +497,10 @@ final class ReleaseChecker
         // Everything below is remote input that ends up either as a link in the
         // admin panel or as the source of code this installation will execute.
         // Anything that is not plainly ours is dropped rather than trusted.
-        $notesUrl = $this->trustedUrl($notesUrl, [self::FEED]);
-        $notesRaw = $this->trustedUrl($notesRaw, [self::FEED]);
+        $notesUrl = $this->trustedUrl($notesUrl, [self::CORE_REPOSITORY]);
+        $notesRaw = $this->trustedUrl($notesRaw, [self::CORE_REPOSITORY]);
         $zip = $this->trustedUrl($zip, [
-            self::FEED,
+            self::CORE_DOWNLOADS,
             'https://www.cpalius.com/',
             'https://cpalius.com/',
         ]);
