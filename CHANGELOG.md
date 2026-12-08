@@ -1,6 +1,10 @@
 # Changelog
 
-One line per release, generated from the release feed. Full notes: https://com.net.tr/CPalius/releases/<version>.md
+One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
+
+## 2.6.3 - 2026-12-08
+
+Core updates now come from the GitHub releases of CPalius-Core, and the module and theme store moved to updateserver.comez.dev. A private channel can live on your own server: set its name, address and, if you sign it yourself, its public key. A site with one active language no longer has /tr in its addresses (old links are redirected), and a database password with special characters no longer breaks installation.
 
 ## 2.6.2 - 2026-12-08
 
