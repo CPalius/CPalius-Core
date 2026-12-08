@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.5 - 2026-12-08
+
+Clearing the cache no longer disturbs other sites on the same server: only the files of this site are reloaded into OPcache. Clearing the cache by hand, switching a theme, module or language now builds the new cache in the background under PHP-FPM too, while visitors keep being served. Forum: a topic can be opened held for approval, and the approval queue is at the top of the moderation page.
+
 ## 2.6.4 - 2026-12-08
 
 Redis and Memcached are now optional: a site runs on PHP and a database alone, with cache and sessions in files, and moves to Redis only when you enable it under AACP → Performance. Random sign-outs caused by a very small Redis timeout are fixed: the session connection waits at least one second, retries once and logs when it falls back to files.
