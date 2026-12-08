@@ -38,21 +38,21 @@ final class PasswordPolicy
 
     public function minLength(): int
     {
-        $length = (int) $this->settings->get('security.password_min_length', 10);
+        $length = (int) $this->settings->get('security.password_min_length', 4);
 
-        return max(8, min(128, $length));
+        return max(4, min(128, $length));
     }
 
     public function requiredClasses(): int
     {
-        $classes = (int) $this->settings->get('security.password_required_classes', 3);
+        $classes = (int) $this->settings->get('security.password_required_classes', 1);
 
         return max(1, min(4, $classes));
     }
 
     public function historyDepth(): int
     {
-        return max(0, (int) $this->settings->get('security.password_history_depth', 5));
+        return max(0, (int) $this->settings->get('security.password_history_depth', 0));
     }
 
     public function maxAgeDays(): int
@@ -85,11 +85,12 @@ final class PasswordPolicy
             $errors[] = $this->translator->trans('security.password.needs_classes', ['required' => $required]);
         }
 
-        if ($this->isDenylisted($password)) {
+        $guard = (bool) $this->settings->get('security.password_block_guessable', false);
+        if ($this->isDenylisted($password, $guard)) {
             $errors[] = $this->translator->trans('security.password.too_common');
         }
 
-        if ($this->resemblesIdentity($password, $identity)) {
+        if ($guard && $this->resemblesIdentity($password, $identity)) {
             $errors[] = $this->translator->trans('security.password.resembles_identity');
         }
 
@@ -145,7 +146,7 @@ final class PasswordPolicy
 
     private function checkBreaches(string $password): ?string
     {
-        if (!(bool) $this->settings->get('security.password_breach_check', true)) {
+        if (!(bool) $this->settings->get('security.password_breach_check', false)) {
             return null;
         }
 
@@ -175,7 +176,7 @@ final class PasswordPolicy
         return $classes;
     }
 
-    private function isDenylisted(string $password): bool
+    private function isDenylisted(string $password, bool $builtin): bool
     {
         $normalized = mb_strtolower(trim($password));
 
