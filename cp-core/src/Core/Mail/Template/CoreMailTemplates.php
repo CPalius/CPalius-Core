@@ -16,6 +16,7 @@ namespace App\Core\Mail\Template;
 final class CoreMailTemplates implements MailTemplateProviderInterface
 {
     public const ACCOUNT_VERIFY = 'account.verify';
+    public const ACCOUNT_VERIFY_CODE = 'account.verify_code';
     public const ACCOUNT_WELCOME = 'account.welcome';
     public const ACCOUNT_PENDING_APPROVAL = 'account.pending_approval';
     public const ACCOUNT_APPROVED = 'account.approved';
@@ -38,6 +39,15 @@ final class CoreMailTemplates implements MailTemplateProviderInterface
                 htmlKey: 'account.verify.email_body_html',
                 textKey: 'account.verify.email_body_text',
                 parameters: ['url'],
+            ),
+            new MailTemplateDefinition(
+                key: self::ACCOUNT_VERIFY_CODE,
+                labelKey: 'aacp.mail_templates.tpl.account_verify_code.label',
+                descriptionKey: 'aacp.mail_templates.tpl.account_verify_code.description',
+                subjectKey: 'account.verify.code_email_subject',
+                htmlKey: 'account.verify.code_email_body_html',
+                textKey: 'account.verify.code_email_body_text',
+                parameters: ['code', 'url', 'minutes'],
             ),
             new MailTemplateDefinition(
                 key: self::ACCOUNT_WELCOME,

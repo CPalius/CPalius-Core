@@ -82,7 +82,7 @@
                             {% endif %}
 
                             {% set currentRoute = app.request.attributes.get('_route') %}
-                            {% set itemActive = currentRoute == item.routeName or (item.routePrefix != item.routeName and currentRoute starts with item.routePrefix) %}
+                            {% set itemActive = not item.folded|default(false) and (currentRoute == item.routeName or (item.routePrefix != item.routeName and currentRoute starts with item.routePrefix)) %}
                             {% set childActive = false %}
                             {% for child in item.children %}
                                 {% if currentRoute == child.routeName or (child.routePrefix != child.routeName and currentRoute starts with child.routePrefix) %}
@@ -90,7 +90,7 @@
                                 {% endif %}
                             {% endfor %}
 
-                            <li{% if item.children is not empty %} class="dropdown{{ (itemActive or childActive) ? ' open' : '' }}"{% endif %}>
+                            <li{% if item.children is not empty %} class="dropdown{{ (itemActive or childActive or item.open|default(false)) ? ' open' : '' }}"{% endif %}>
                                 <a href="{{ path(item.routeName) }}"
                                    title="{{ item.label|trans }}"
                                    class="{{ (itemActive or childActive) ? 'active-page' : '' }}{{ item.children is not empty ? ' has-submenu-trigger' : '' }}">
@@ -104,7 +104,7 @@
                                 </a>
 
                                 {% if item.children is not empty %}
-                                    <ul class="sidebar-submenu{{ (itemActive or childActive) ? ' open' : '' }}">
+                                    <ul class="sidebar-submenu{{ (itemActive or childActive or item.open|default(false)) ? ' open' : '' }}">
                                         {% for child in item.children %}
                                             {% set isChildActive = currentRoute == child.routeName or (child.routePrefix != child.routeName and currentRoute starts with child.routePrefix) %}
                                             <li{% if isChildActive %} class="active-page"{% endif %}>
