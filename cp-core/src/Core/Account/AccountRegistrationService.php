@@ -30,6 +30,9 @@ final class AccountRegistrationService
      * plausibly takes; past that, re-registering is the shorter path anyway.
      */
     private const VERIFICATION_TOKEN_TTL = 172800;
+    private const CODE_TTL = 1800;
+    private const CODE_MAX_TRIES = 5;
+    private const CODE_RESEND_AFTER = 60;
 
     /** Allowed name chars (SEC-03): \p{L}/\p{M}, space, apostrophe, hyphen, period. See validateNameField(). */
     private const NAME_PATTERN = "/^[\p{L}\p{M}\x{0020}\x{00A0}'\x{2019}.\-]+$/u";
@@ -320,7 +323,53 @@ final class AccountRegistrationService
         }
 
         // Sent at once: a queued link never arrives on a site with no cron or worker.
-        return $this->accountMailer->send($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => $url], true);
+        return $this->accountMailer->send($user, CoreMailTemplates::ACCOUNT_VERIFY_CODE, $this->verificationMail($user, $url), true);
+    }
+
+    /** Checks the six-digit code from the verification mail. A code dies after five wrong tries. */
+    public function verifyEmailByCode(User $user, string $code): bool
+    {
+        $hash = $user->getDataValue('email_code_hash');
+        $tries = (int) $user->getDataValue('email_code_tries', 0);
+        if (!\is_string($hash) || $tries >= self::CODE_MAX_TRIES || time() - (int) $user->getDataValue('email_code_sent_at', 0) > self::CODE_TTL) {
+            return false;
+        }
+
+        if (!password_verify(preg_replace('/\D/', '', $code) ?? '', $hash)) {
+            $user->setDataValue('email_code_tries', $tries + 1);
+            $this->entityManager->flush();
+
+            return false;
+        }
+
+        $user->setDataValue('email_code_hash', null);
+        $user->markEmailVerified();
+        $this->entityManager->flush();
+
+        return true;
+    }
+
+    /** Seconds before another code may be mailed to this account. */
+    public function secondsUntilNewCode(User $user): int
+    {
+        return max(0, self::CODE_RESEND_AFTER - (time() - (int) $user->getDataValue('email_code_sent_at', 0)));
+    }
+
+    /**
+     * Stores a fresh code (hashed) and returns the parameters of the mail that carries it.
+     *
+     * @return array<string, string|int>
+     */
+    private function verificationMail(User $user, string $url): array
+    {
+        $code = str_pad((string) random_int(0, 999999), 6, '0', \STR_PAD_LEFT);
+
+        $user->setDataValue('email_code_hash', password_hash($code, \PASSWORD_DEFAULT));
+        $user->setDataValue('email_code_sent_at', time());
+        $user->setDataValue('email_code_tries', 0);
+        $this->entityManager->flush();
+
+        return ['code' => $code, 'url' => $url, 'minutes' => intdiv(self::CODE_TTL, 60)];
     }
 
     /**
@@ -338,14 +387,13 @@ final class AccountRegistrationService
 
         $user->setEmailVerificationToken($this->generateToken());
         $this->entityManager->flush();
-        $this->accountMailer->sendOrFail($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => (string) $this->buildVerificationUrl($user)]);
+        $this->accountMailer->sendOrFail($user, CoreMailTemplates::ACCOUNT_VERIFY_CODE, $this->verificationMail($user, (string) $this->buildVerificationUrl($user)));
     }
 
-    /** A member who proved the password but not the inbox gets a fresh link, at most every five minutes. */
+    /** A member who proved the password but not the inbox gets a fresh code, at most once a minute. */
     public function resendVerificationIfStale(User $user): void
     {
-        $issuedAt = $user->getEmailVerificationIssuedAt();
-        if ($issuedAt !== null && time() - $issuedAt->getTimestamp() < 300) {
+        if ($this->secondsUntilNewCode($user) > 0) {
             return;
         }
 

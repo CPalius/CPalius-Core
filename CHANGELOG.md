@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.8 - 2026-12-08
+
+E-mail verification by code: the verification mail carries a six-digit code (and the link), the member enters it right after registering and is signed in; an unverified member who tries to sign in lands on the same screen. A developer note is no longer shown to members. A module can lead the Studio sidebar with its own screens and fold the rest into one menu. An invitation link is now recorded even while registration is open.
+
 ## 2.6.7 - 2026-12-08
 
 One sign-in page, /hesap/giris, for members and staff; /login redirects there, so the captcha is always shown. The AACP user edit form saves again (e-mail, status, roles). Account mail is sent at once instead of waiting for a cron, the user page has a "send mail again" button that shows the mail server's error, and approving a member also marks their address verified. The password rules are all under Settings → Registration.

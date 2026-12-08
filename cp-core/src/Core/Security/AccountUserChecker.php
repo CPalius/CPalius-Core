@@ -6,6 +6,7 @@ namespace App\Core\Security;
 
 use App\Core\Account\AccountRegistrationService;
 use App\Entity\User;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
 use Symfony\Component\Security\Core\User\UserCheckerInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -26,8 +27,12 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 final class AccountUserChecker implements UserCheckerInterface
 {
+    /** Session slot naming the account that proved its password and now has to enter the mailed code. */
+    public const PENDING_CODE_KEY = 'account.pending_code';
+
     public function __construct(
         private readonly AccountRegistrationService $registrationService,
+        private readonly RequestStack $requests,
     ) {
     }
 
@@ -54,6 +59,10 @@ final class AccountUserChecker implements UserCheckerInterface
             && !$user->isEmailVerified()
         ) {
             $this->registrationService->resendVerificationIfStale($user);
+            $request = $this->requests->getMainRequest();
+            if ($request !== null && $request->hasSession()) {
+                $request->getSession()->set(self::PENDING_CODE_KEY, ['id' => $user->getId(), 'at' => time()]);
+            }
 
             throw new CustomUserMessageAccountStatusException('account.login.email_not_verified');
         }
