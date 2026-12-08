@@ -80,14 +80,14 @@ services:
         App\Core\Trash\TrashPurgeHandlerInterface:
             tags: ['cp.trash_purge_handler']
 
-    # Shared Redis connection for cache.default_redis_provider and session.handler.redis.
+    # Redis connection of session.handler.redis (used only when Redis is turned on).
     #
     # lazy: true is required — without it, createConnection() runs at instantiation
     # and throws before FailoverRedisSessionHandler can fall back to file sessions.
     Redis:
         class: Redis
         lazy: true
-        factory: ['Symfony\Component\Cache\Adapter\RedisAdapter', 'createConnection']
+        factory: ['App\Core\Session\SessionRedisFactory', 'create']
         arguments:
             - '%env(REDIS_URL)%'
 
@@ -107,6 +107,7 @@ services:
         arguments:
             - '@session.handler.redis.primary'
             - '%kernel.project_dir%/cp-core/var/sessions/%kernel.environment%'
+            - '@?logger'
 
     # makes classes in src/ available to be used as services
     # this creates a service per class whose id is the fully-qualified class name

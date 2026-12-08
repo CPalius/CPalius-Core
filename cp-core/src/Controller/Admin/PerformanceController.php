@@ -72,7 +72,11 @@ final class PerformanceController
         /** @var array<string, string> $submittedConfig */
         $submittedConfig = $request->request->all('config');
 
-        $result = $this->registry->saveConfigAndTest($backend, $submittedConfig);
+        try {
+            $result = $this->registry->saveConfigAndTest($backend, $submittedConfig);
+        } catch (\DomainException $e) {
+            return new JsonResponse(['success' => false, 'message' => $this->translator->trans($e->getMessage())], 422);
+        }
 
         return new JsonResponse($this->translateResult($result->toArray()));
     }
@@ -102,7 +106,11 @@ final class PerformanceController
             return new JsonResponse(['success' => false, 'message' => $this->translator->trans('aacp.performance.invalid_csrf')], 400);
         }
 
-        $this->registry->disable($backend);
+        try {
+            $this->registry->disable($backend);
+        } catch (\DomainException $e) {
+            return new JsonResponse(['success' => false, 'message' => $this->translator->trans($e->getMessage())], 422);
+        }
 
         return new JsonResponse(['success' => true]);
     }

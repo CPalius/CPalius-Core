@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace App\Core\Session;
 
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\NativeFileSessionHandler;
 use Symfony\Component\HttpFoundation\Session\Storage\Handler\RedisSessionHandler;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Wraps RedisSessionHandler: on Redis failure, falls back to NativeFileSessionHandler (var/sessions) so requests stay up.
- * Users may lose the session for that request, but the site does not return 500 for every session read/write.
+ * Wraps RedisSessionHandler: when Redis fails twice in a row, the rest of the request uses file sessions
+ * (var/sessions) and the failure is logged. The site stays up; the visitor may appear signed out meanwhile.
  */
-final class FailoverRedisSessionHandler implements \SessionHandlerInterface, \SessionUpdateTimestampHandlerInterface
+final class FailoverRedisSessionHandler implements \SessionHandlerInterface, \SessionUpdateTimestampHandlerInterface, ResetInterface
 {
-    private readonly RedisSessionHandler $primary;
     private readonly NativeFileSessionHandler $fallback;
 
-    public function __construct(RedisSessionHandler $primary, string $fallbackSavePath)
-    {
-        $this->primary = $primary;
+    /** Once true, read and write stay on the same storage for the rest of the request. */
+    private bool $failed = false;
+
+    public function __construct(
+        private readonly RedisSessionHandler $primary,
+        string $fallbackSavePath,
+        private readonly ?LoggerInterface $logger = null,
+    ) {
         $this->fallback = new NativeFileSessionHandler($fallbackSavePath);
     }
 
@@ -65,21 +71,18 @@ final class FailoverRedisSessionHandler implements \SessionHandlerInterface, \Se
     public function validateId(string $id): bool
     {
         // Native fallback has no validateId(); simulate it via non-empty read() result.
-        try {
-            return $this->primary->validateId($id);
-        } catch (\Throwable) {
-            return '' !== $this->fallback->read($id);
-        }
+        return $this->run(fn (): bool => $this->primary->validateId($id), fn (): bool => '' !== $this->fallback->read($id));
     }
 
     public function updateTimestamp(string $id, string $data): bool
     {
         // Fallback has no updateTimestamp(); native equivalent is write().
-        try {
-            return $this->primary->updateTimestamp($id, $data);
-        } catch (\Throwable) {
-            return $this->fallback->write($id, $data);
-        }
+        return $this->run(fn (): bool => $this->primary->updateTimestamp($id, $data), fn (): bool => $this->fallback->write($id, $data));
+    }
+
+    public function reset(): void
+    {
+        $this->failed = false;
     }
 
     /**
@@ -92,10 +95,21 @@ final class FailoverRedisSessionHandler implements \SessionHandlerInterface, \Se
      */
     private function run(\Closure $primaryCall, \Closure $fallbackCall): mixed
     {
-        try {
-            return $primaryCall();
-        } catch (\Throwable) {
-            return $fallbackCall();
+        if (!$this->failed) {
+            try {
+                return $primaryCall();
+            } catch (\Throwable) {
+            }
+
+            try {
+                return $primaryCall();
+            } catch (\Throwable $e) {
+                $this->failed = true;
+                // "error", not "warning": the production log only keeps requests that reach error level.
+                $this->logger?->error('Session Redis did not answer; using file sessions for this request: {message}', ['message' => $e->getMessage()]);
+            }
         }
+
+        return $fallbackCall();
     }
 }
