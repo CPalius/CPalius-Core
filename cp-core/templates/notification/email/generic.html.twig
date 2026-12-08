@@ -1,8 +1,18 @@
-<p>{{ 'notification.mail.body.generic'|trans({'event': eventKey}) }}</p>
+{# The event's own sentence ("X made an offer on Y") and a link to it; the bare event name only when no sentence exists. #}
+{% set key = 'notification.event.' ~ eventKey %}
+{% set text = key|trans(payload|filter(v => v is not iterable)) %}
+{% if text != key %}
+    <p>{{ text }}</p>
+{% else %}
+    <p>{{ 'notification.mail.body.generic'|trans({'event': eventKey}) }}</p>
+{% endif %}
 {% if payload.title is defined %}
     <p><strong>{{ payload.title }}</strong></p>
 {% endif %}
 {% if payload.from is defined and payload.to is defined %}
     <p>{{ payload.from }} → {{ payload.to }}</p>
+{% endif %}
+{% if payload.url is defined and payload.url starts with '/' %}
+    <p><a href="{{ absolute_url(payload.url) }}">{{ 'notification.mail.open_item'|trans }}</a></p>
 {% endif %}
 <p><a href="{{ absolute_url(path('account_notifications')) }}">{{ 'notification.mail.open_inbox'|trans }}</a></p>

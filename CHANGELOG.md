@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.9 - 2026-12-08
+
+Notification mail says what happened and links to it, instead of showing the internal event name. Forum 1.4.7: the post editor has an HTML source view and tables.
+
 ## 2.6.8 - 2026-12-08
 
 E-mail verification by code: the verification mail carries a six-digit code (and the link), the member enters it right after registering and is signed in; an unverified member who tries to sign in lands on the same screen. A developer note is no longer shown to members. A module can lead the Studio sidebar with its own screens and fold the rest into one menu. An invitation link is now recorded even while registration is open.

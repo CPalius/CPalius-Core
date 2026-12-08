@@ -4643,3 +4643,4 @@ aacp.store.confirm_approve: "{name} güncellemesini onaylıyor musunuz? Yeni izi
 aacp.store.approve_update: "Onayla ve güncelle"
 aacp.store.flash.approval_waiting: "{count} eklenti güncellemesi yeni izin istiyor; tek tek onaylamanız için bırakıldı."
 aacp.addons.status.incompatible: "Uyumsuz"
+notification.mail.open_item: "Görüntüle"

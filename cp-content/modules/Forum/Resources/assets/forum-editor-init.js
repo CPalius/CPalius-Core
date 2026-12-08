@@ -29,7 +29,10 @@ import {
     ListProperties,
     Paragraph,
     RemoveFormat,
+    SourceEditing,
     Strikethrough,
+    Table,
+    TableToolbar,
     TextTransformation,
     Underline,
     Undo,
@@ -453,6 +456,9 @@ async function initForumEditor(textarea) {
         TextTransformation,
         Underline,
         Undo,
+        SourceEditing,
+        Table,
+        TableToolbar,
         ForumSpoiler,
         ForumSmilies,
     ];
@@ -480,9 +486,13 @@ async function initForumEditor(textarea) {
                 '|',
                 'link', 'insertImage', 'forumSmilies', 'blockQuote', 'forumSpoiler', 'code', 'codeBlock',
                 '|',
-                'removeFormat',
+                'insertTable', 'removeFormat', 'sourceEditing',
             ],
             shouldNotGroupWhenFull: false,
+        },
+        // The source view is safe: every post is sanitised on the server when saved.
+        table: {
+            contentToolbar: ['tableColumn', 'tableRow', 'mergeTableCells'],
         },
         heading: {
             // h1 is the page's own title; a post that could outrank it would
