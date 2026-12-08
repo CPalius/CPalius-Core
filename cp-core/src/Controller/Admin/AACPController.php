@@ -599,7 +599,7 @@ final class AACPController
             // The purge this schedules always rebuilds the container as part
             // of the same operation — see CacheRebuildManager::
             // purgeCacheDirectoryNow() — so nothing further is needed here.
-            return new JsonResponse($this->cacheRebuildManager->clearSymfonyCache());
+            return new JsonResponse($this->cacheRebuildManager->clearKeepingSiteUp());
         } catch (\Throwable $e) {
             return new JsonResponse([
                 'success' => false,
