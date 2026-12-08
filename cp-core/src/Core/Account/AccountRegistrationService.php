@@ -103,9 +103,11 @@ final class AccountRegistrationService
         return (bool) ($this->settingsRegistry->get('account.registration_enabled') ?? true);
     }
 
+    /** Without working mail nobody can receive the link, so nobody is asked to prove an inbox. */
     public function isEmailVerificationRequired(): bool
     {
-        return (bool) ($this->settingsRegistry->get('account.require_email_verification') ?? false);
+        return (bool) ($this->settingsRegistry->get('account.require_email_verification') ?? false)
+            && $this->accountMailer->canSend();
     }
 
     /**
@@ -315,7 +317,21 @@ final class AccountRegistrationService
             return false;
         }
 
-        return $this->sendAccountMail($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => $url]);
+        // Sent at once: a queued link never arrives on a site with no cron or worker.
+        return $this->accountMailer->send($user, CoreMailTemplates::ACCOUNT_VERIFY, ['url' => $url], true);
+    }
+
+    /** A member who proved the password but not the inbox gets a fresh link, at most every five minutes. */
+    public function resendVerificationIfStale(User $user): void
+    {
+        $issuedAt = $user->getEmailVerificationIssuedAt();
+        if ($issuedAt !== null && time() - $issuedAt->getTimestamp() < 300) {
+            return;
+        }
+
+        $user->setEmailVerificationToken($this->generateToken());
+        $this->entityManager->flush();
+        $this->sendVerificationEmail($user);
     }
 
     /**
