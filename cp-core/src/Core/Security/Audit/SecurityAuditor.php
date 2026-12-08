@@ -387,7 +387,7 @@ final class SecurityAuditor
                 ['min' => $minLength],
             );
 
-        $findings[] = (bool) $this->settings->get('security.password_breach_check', true)
+        $findings[] = (bool) $this->settings->get('security.password_breach_check', false)
             ? SecurityFinding::pass('password.breach', 'aacp.security.audit.breach', 'aacp.security.audit.breach_on')
             : new SecurityFinding(
                 'password.breach',

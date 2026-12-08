@@ -221,21 +221,21 @@ use App\Core\Annotation\CpSetting;
     key: 'security.password_min_length',
     label: 'aacp.security.password_min_length',
     type: 'integer',
-    default: 10,
+    default: 4,
     group: 'security.password',
 )]
 #[CpSetting(
     key: 'security.password_required_classes',
     label: 'aacp.security.password_required_classes',
     type: 'integer',
-    default: 3,
+    default: 1,
     group: 'security.password',
 )]
 #[CpSetting(
     key: 'security.password_breach_check',
     label: 'aacp.security.password_breach_check',
     type: 'checkbox',
-    default: true,
+    default: false,
     group: 'security.password',
 )]
 #[CpSetting(
@@ -249,7 +249,7 @@ use App\Core\Annotation\CpSetting;
     key: 'security.password_history_depth',
     label: 'aacp.security.password_history_depth',
     type: 'integer',
-    default: 5,
+    default: 0,
     group: 'security.password',
 )]
 #[CpSetting(
@@ -257,6 +257,13 @@ use App\Core\Annotation\CpSetting;
     label: 'aacp.security.password_max_age_days',
     type: 'integer',
     default: 0,
+    group: 'security.password',
+)]
+#[CpSetting(
+    key: 'security.password_block_guessable',
+    label: 'aacp.security.password_block_guessable',
+    type: 'checkbox',
+    default: false,
     group: 'security.password',
 )]
 #[CpSetting(
