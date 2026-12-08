@@ -53,6 +53,8 @@ final class AccountUserChecker implements UserCheckerInterface
             && $this->registrationService->isLoginVerificationRequired()
             && !$user->isEmailVerified()
         ) {
+            $this->registrationService->resendVerificationIfStale($user);
+
             throw new CustomUserMessageAccountStatusException('account.login.email_not_verified');
         }
     }

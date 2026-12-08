@@ -54,6 +54,15 @@
                         </td>
                         <td>
                             <twig:cp:badge status="{{ user.status == 'active' ? 'active' : (user.status == 'banned' ? 'quarantined' : 'inactive') }}" />
+                            {% if not user.emailVerified %}
+                                <p class="mt-1"><span class="badge badge-warning">{{ 'aacp.users.email_unverified'|trans }}</span></p>
+                                {% if is_granted('system.users.manage') %}
+                                    <form method="post" action="{{ path('aacp_users_verify_email', {id: user.id}) }}" class="mt-1">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('aacp_user_verify_' ~ user.id) }}">
+                                        <button type="submit" class="btn btn-sm btn-neutral">{{ 'aacp.users.verify_email_action'|trans }}</button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
                         </td>
                         <td class="text-fs-xs !text-slate-500">
                             {{ user.createdAt|date('d.m.Y H:i') }}

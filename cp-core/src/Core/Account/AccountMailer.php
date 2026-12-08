@@ -67,6 +67,11 @@ final class AccountMailer
         }
     }
 
+    public function canSend(): bool
+    {
+        return $this->mailer->canSend();
+    }
+
     public function loginUrl(): string
     {
         return $this->urlGenerator->generate('account_login', [], UrlGeneratorInterface::ABSOLUTE_URL);
