@@ -185,7 +185,7 @@ final class LocaleAdminController
     private function languagesChanged(): void
     {
         $this->localeProvider->invalidate();
-        $this->cacheRebuild->clearForModuleToggle();
+        $this->cacheRebuild->clearKeepingSiteUp();
     }
 
     private function findLocaleOrFail(int $id): Locale
