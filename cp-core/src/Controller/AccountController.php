@@ -10,6 +10,7 @@ use App\Core\Field\FieldValuePersister;
 use App\Core\Field\Form\FieldableFormBuilder;
 use App\Core\Localization\LocaleProvider;
 use App\Core\Mail\CpMailerService;
+use App\Core\Security\AccountUserChecker;
 use App\Core\Security\CaptchaService;
 use App\Core\Security\Flood\FloodService;
 use App\Core\Security\Password\PasswordChanger;
@@ -90,9 +91,14 @@ final class AccountController extends AbstractController
             );
         }
 
+        $error = $authenticationUtils->getLastAuthenticationError();
+        if ($error?->getMessageKey() === 'account.login.email_not_verified' && $this->userAwaitingCode($request) !== null) {
+            return $this->redirectToRoute('account_register_pending');
+        }
+
         return $this->render('account/login.html.twig', [
             'last_username' => $authenticationUtils->getLastUsername(),
-            'error' => $authenticationUtils->getLastAuthenticationError(),
+            'error' => $error,
             'captchaEnabled' => $this->loginDefense->captchaRequiredOnLogin((string) ($request->getClientIp() ?? '')),
             'captchaConfig' => $this->captchaService->getWidgetConfig(),
             'siteName' => trim((string) $settings->getForLocale('core.site_name', $request->getLocale(), '')) ?: 'CPalius CMF',
@@ -192,7 +198,8 @@ final class AccountController extends AbstractController
                     }
                 } else {
                     $this->entityManager->flush();
-                    if ($inviteRequired) {
+                    // An invite link also counts while registration is open, so the member is recorded as invited.
+                    if ($inviteRequired || ($inviteCode !== '' && $this->registrationService->validateInvitation($inviteCode) === null)) {
                         $this->registrationService->consumeInvitation($inviteCode, $user);
                     }
 
@@ -200,6 +207,9 @@ final class AccountController extends AbstractController
 
                     if ($deferLogin) {
                         $emailSent = $this->registrationService->sendVerificationEmail($user);
+                        if ($this->registrationService->isEmailVerificationRequired()) {
+                            $request->getSession()->set(AccountUserChecker::PENDING_CODE_KEY, ['id' => $user->getId(), 'at' => time()]);
+                        }
 
                         // Approval-pending members get told so in their own language;
                         // without it the only signal is an account that silently
@@ -268,13 +278,72 @@ final class AccountController extends AbstractController
         return $form;
     }
 
-    #[Route('/hesap/kayit/beklemede', name: 'account_register_pending', methods: ['GET'])]
-    public function registerPending(): Response
+    #[Route('/hesap/kayit/beklemede', name: 'account_register_pending', methods: ['GET', 'POST'])]
+    public function registerPending(Request $request): Response
     {
+        $session = $request->getSession();
+        $user = $this->userAwaitingCode($request);
+
+        if ($user !== null && $request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('account_verify_code', (string) $request->request->get('_token'))) {
+                throw new BadRequestHttpException($this->translator->trans('account.invalid_csrf'));
+            }
+
+            if ($request->request->has('resend')) {
+                if ($this->registrationService->secondsUntilNewCode($user) > 0) {
+                    $this->addFlash('error', $this->translator->trans('account.register.code_wait'));
+                } elseif ($this->registrationService->sendVerificationEmail($user)) {
+                    $this->addFlash('success', $this->translator->trans('account.register.code_resent'));
+                } else {
+                    $this->addFlash('error', $this->translator->trans('account.register.code_send_failed'));
+                }
+
+                return $this->redirectToRoute('account_register_pending');
+            }
+
+            if (!$this->flood->isAllowed('account.verify_code', (string) $user->getId(), 20, 3600)) {
+                $this->addFlash('error', $this->translator->trans('account.register.code_too_many'));
+
+                return $this->redirectToRoute('account_register_pending');
+            }
+            $this->flood->register('account.verify_code', (string) $user->getId(), 3600);
+
+            if (!$this->registrationService->verifyEmailByCode($user, (string) $request->request->get('code'))) {
+                $this->addFlash('error', $this->translator->trans('account.register.code_invalid'));
+
+                return $this->redirectToRoute('account_register_pending');
+            }
+
+            $session->remove(AccountUserChecker::PENDING_CODE_KEY);
+
+            // The password was typed in this session (registration or sign-in), so an open account goes straight in.
+            if ($user->getStatus() === User::STATUS_ACTIVE) {
+                $this->security->login($user, null, 'main');
+                $this->addFlash('success', $this->translator->trans('account.register.welcome', ['fullName' => $user->getFullName()]));
+
+                return $this->redirectToRoute($this->landingResolver->routeName());
+            }
+
+            return $this->redirectToRoute('account_register_pending');
+        }
+
         return $this->render('account/register_pending.html.twig', [
-            'emailVerification' => $this->registrationService->isEmailVerificationRequired(),
+            'codeEmail' => $user?->getEmail(),
+            'emailVerification' => $this->registrationService->isEmailVerificationRequired() && $user !== null,
             'adminApproval' => $this->registrationService->isAdminApprovalRequired(),
         ]);
+    }
+
+    private function userAwaitingCode(Request $request): ?User
+    {
+        $pending = $request->getSession()->get(AccountUserChecker::PENDING_CODE_KEY);
+        if (!\is_array($pending) || time() - (int) ($pending['at'] ?? 0) > 3600) {
+            return null;
+        }
+
+        $user = $this->userRepository->find((int) ($pending['id'] ?? 0));
+
+        return $user instanceof User && !$user->isEmailVerified() && $user->getStatus() !== User::STATUS_BANNED ? $user : null;
     }
 
     #[Route('/hesap/dogrula/{token}', name: 'account_verify_email', methods: ['GET'])]
