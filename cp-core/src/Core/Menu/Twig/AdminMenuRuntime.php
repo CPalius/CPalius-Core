@@ -22,7 +22,65 @@ final class AdminMenuRuntime implements RuntimeExtensionInterface
         private readonly ModuleRegistry $moduleRegistry,
         private readonly Security $security,
         private readonly StudioShell $studioShell,
+        #[\Symfony\Component\DependencyInjection\Attribute\AutowireIterator('cpalius.studio_menu_focus')]
+        private readonly iterable $focusSuppliers = [],
     ) {
+    }
+
+    /**
+     * Applies StudioMenuFocusInterface: the pinned screens follow the overview, everything else folds into one menu.
+     *
+     * @param list<array<string, mixed>> $menu
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function focused(array $menu): array
+    {
+        $focus = null;
+        foreach ($this->focusSuppliers as $supplier) {
+            try {
+                $focus = $supplier->focus();
+            } catch (\Throwable) {
+                continue; // a broken supplier must not take the sidebar down
+            }
+            if ($focus !== null) {
+                break;
+            }
+        }
+        if ($focus === null) {
+            return $menu;
+        }
+
+        $byRoute = array_column($menu, null, 'routeName');
+        $pinned = [];
+        foreach ($focus['pin'] as $route) {
+            if (isset($byRoute[$route])) {
+                $pinned[] = ['group' => null, 'open' => $focus['open'] ?? false] + $byRoute[$route];
+                unset($byRoute[$route]);
+            }
+        }
+        if ($pinned === []) {
+            return $menu; // nothing of the focus is visible to this person
+        }
+
+        $head = [];
+        if (isset($byRoute['admin_dashboard'])) {
+            $head[] = ['group' => null] + $byRoute['admin_dashboard'];
+            unset($byRoute['admin_dashboard']);
+        }
+
+        $folded = [];
+        foreach ($byRoute as $item) {
+            foreach ([$item, ...$item['children']] as $entry) {
+                $folded[] = array_intersect_key($entry, ['label' => 1, 'icon' => 1, 'routeName' => 1, 'routePrefix' => 1]);
+            }
+        }
+        $more = $folded === [] ? [] : [[
+            'label' => $focus['more_label'], 'icon' => $focus['more_icon'], 'routeName' => 'admin_dashboard',
+            'routePrefix' => 'admin_dashboard', 'group' => null, 'hub' => false, 'folded' => true, 'children' => $folded,
+        ]];
+
+        return [...$head, ...$pinned, ...$more];
     }
 
     /**
@@ -132,10 +190,12 @@ final class AdminMenuRuntime implements RuntimeExtensionInterface
             unset($parentEntry);
         }
 
-        return array_values(array_filter(
+        $menu = array_values(array_filter(
             $topLevel,
             static fn (array $item): bool => $item['hub'] === false || $item['children'] !== [],
         ));
+
+        return $panel === 'studio' ? $this->focused($menu) : $menu;
     }
 
     /**
