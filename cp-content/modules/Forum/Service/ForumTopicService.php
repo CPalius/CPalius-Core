@@ -56,6 +56,7 @@ final class ForumTopicService
         ?string $contentLocale = null,
         bool $autoTranslate = false,
         ?Uuid $translationGroupId = null,
+        bool $holdForApproval = false,
     ): ForumTopic {
         $locale = $contentLocale !== null && $contentLocale !== '' ? $contentLocale : $section->getLocale();
         $home = $this->sectionRepository->findLocaleSibling($section, $locale) ?? $section;
@@ -78,7 +79,7 @@ final class ForumTopicService
         $post = new ForumPost($topic, $home, $this->posterLabel($author), $this->sanitizeBody($body));
         $post->setAuthor($author);
         $post->setPosterIp($request->getClientIp());
-        if ($this->holdService->shouldHold($author)) {
+        if ($holdForApproval || $this->holdService->shouldHold($author)) {
             $topic->setDiscussionState(ForumDiscussionState::Moderated);
             $post->setDiscussionState(ForumDiscussionState::Moderated);
         }
