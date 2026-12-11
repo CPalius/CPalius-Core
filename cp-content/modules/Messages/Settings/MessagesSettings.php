@@ -20,6 +20,24 @@ use App\Core\Annotation\CpSetting;
     scope: CpSetting::SCOPE_MODULE,
 )]
 #[CpSetting(
+    key: 'messages.welcome_enabled',
+    label: 'messages.settings.welcome_enabled',
+    type: 'checkbox',
+    default: false,
+    module: 'messages',
+    group: 'messages',
+    scope: CpSetting::SCOPE_MODULE,
+)]
+#[CpSetting(
+    key: 'messages.welcome_sender',
+    label: 'messages.settings.welcome_sender',
+    type: 'integer',
+    default: 0,
+    module: 'messages',
+    group: 'messages',
+    scope: CpSetting::SCOPE_MODULE,
+)]
+#[CpSetting(
     key: 'messages.allow_new_threads',
     label: 'messages.settings.allow_new_threads',
     type: 'checkbox',

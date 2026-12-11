@@ -15,6 +15,8 @@ use Symfony\UX\Icons\Command\ImportIconCommand;
 use Symfony\UX\Icons\Command\LockIconsCommand;
 use Symfony\UX\Icons\Command\SearchIconCommand;
 use Symfony\UX\Icons\Command\WarmCacheCommand;
+use Symfony\UX\Icons\Finder\ChainIconFinder;
+use Symfony\UX\Icons\Finder\TemplateIconFinder;
 use Symfony\UX\Icons\IconCacheWarmer;
 use Symfony\UX\Icons\IconFactory;
 use Symfony\UX\Icons\Iconify;
@@ -25,7 +27,6 @@ use Symfony\UX\Icons\Registry\CacheIconRegistry;
 use Symfony\UX\Icons\Registry\ChainIconRegistry;
 use Symfony\UX\Icons\Registry\IconifyOnDemandRegistry;
 use Symfony\UX\Icons\Registry\LocalSvgIconRegistry;
-use Symfony\UX\Icons\Twig\IconFinder;
 use Symfony\UX\Icons\Twig\UXIconExtension;
 use Symfony\UX\Icons\Twig\UXIconRuntime;
 
@@ -41,6 +42,7 @@ return static function (ContainerConfigurator $container): void {
                 service('.ux_icons.chain_registry'),
                 service('.ux_icons.cache'),
             ])
+            ->tag('kernel.reset', ['method' => 'reset'])
 
         ->set('.ux_icons.icon_factory', IconFactory::class)
 
@@ -78,20 +80,40 @@ return static function (ContainerConfigurator $container): void {
                 abstract_arg('icon_set_attributes'),
                 abstract_arg('icon_suffix_attributes'),
             ])
+            ->tag('kernel.reset', ['method' => 'reset'])
 
         ->alias(IconRendererInterface::class, '.ux_icons.icon_renderer')
 
-        ->set('.ux_icons.icon_finder', IconFinder::class)
+        ->set('.ux_icons.template_icon_finder', TemplateIconFinder::class)
             ->args([
                 service('twig'),
                 abstract_arg('icon_dir'),
+            ])
+            ->tag('ux_icons.finder')
+
+        ->set('.ux_icons.icon_finder', ChainIconFinder::class)
+            ->args([
+                tagged_iterator('ux_icons.finder'),
             ])
 
         ->set('.ux_icons.cache_warmer', IconCacheWarmer::class)
             ->args([
                 service('.ux_icons.cache_icon_registry'),
                 service('.ux_icons.icon_finder'),
+                service('.ux_icons.iconify_on_demand_registry')->nullOnInvalid(),
+                service('.ux_icons.local_svg_icon_registry'),
             ])
+
+        ->set('.ux_icons.local_icon_cache_warmer', IconCacheWarmer::class)
+            ->args([
+                inline_service(CacheIconRegistry::class)
+                    ->args([
+                        service('.ux_icons.local_svg_icon_registry'),
+                        service('.ux_icons.cache'),
+                    ]),
+                service('.ux_icons.icon_finder'),
+            ])
+            ->tag('kernel.cache_warmer')
 
         ->set('.ux_icons.command.warm_cache', WarmCacheCommand::class)
             ->args([
