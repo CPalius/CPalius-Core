@@ -216,6 +216,77 @@ final class ExtensionInstaller
     }
 
     /**
+     * Downloads, verifies and unpacks one module or theme WITHOUT touching the live tree: the first half of
+     * install(), for the system updater, which writes the files itself so that every kind of update shares one
+     * lock, one maintenance flag and one progress record.
+     *
+     * Every check install() makes happens here (catalogue entry, free, compatibility, package address, signed
+     * checksum, extension contract). Throws on any of them.
+     *
+     * @return array{type: string, name: string, version: string, source: string, work: string, relative: string}
+     */
+    public function fetch(string $type, string $name): array
+    {
+        if (!\in_array($type, ['modules', 'themes'], true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1) {
+            throw new \RuntimeException('Unknown extension.');
+        }
+
+        $entry = $this->catalogue->find($type, $name);
+        $version = \is_array($entry) ? (string) ($entry['latest'] ?? '') : '';
+        $meta = \is_array($entry) ? (array) ($entry['versions'][$version] ?? []) : [];
+
+        if ($meta === []) {
+            throw new \RuntimeException($name.': not in the catalogue.');
+        }
+
+        if (!($entry['free'] ?? true)) {
+            throw new \RuntimeException($name.': only free extensions can be installed from the panel.');
+        }
+
+        [$compatible, $problems] = $this->catalogue->compatibility($meta);
+
+        if (!$compatible) {
+            throw new \RuntimeException($name.': not compatible with this installation ('.implode(', ', $problems).').');
+        }
+
+        $channel = \is_string($entry['channel'] ?? null) ? $entry['channel'] : '';
+        $base = $channel !== '' && \is_string($entry['base'] ?? null) ? $entry['base'] : ReleaseChecker::STORE;
+
+        if ($channel !== '' && $base !== $this->catalogue->channelBase()) {
+            throw new \RuntimeException($name.': the update channel has changed. Check for updates again.');
+        }
+
+        $zipUrl = $base.ltrim((string) ($meta['zip'] ?? ''), '/');
+        $sha256 = strtolower((string) ($meta['sha256'] ?? ''));
+        $allowed = $base.($channel !== '' ? 'channels/'.$channel.'/' : '').$type.'/';
+        if (!str_starts_with($zipUrl, $allowed) || str_contains($zipUrl, '..') || preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+            throw new \RuntimeException($name.': the catalogue entry has no usable package address or checksum.');
+        }
+
+        $work = $this->installer->updateDir().'/ext-'.bin2hex(random_bytes(6));
+        $zipPath = $work.'/'.$name.'-'.$version.'.zip';
+        $this->fs->mkdir($work);
+
+        try {
+            $this->download($zipUrl, $zipPath);
+
+            if (!hash_equals($sha256, (string) hash_file('sha256', $zipPath))) {
+                throw new \RuntimeException($name.': checksum mismatch, the package is not what the signed catalogue described.');
+            }
+
+            $source = $this->unpack($type, $zipPath, $work.'/x', $name);
+        } catch (\Throwable $e) {
+            $this->fs->remove($work);
+
+            throw $e;
+        }
+
+        $this->fs->remove($zipPath);
+
+        return ['type' => $type, 'name' => $name, 'version' => $version, 'source' => $source, 'work' => $work, 'relative' => 'cp-content/'.$type.'/'.$name];
+    }
+
+    /**
      * An add-on is files the core interprets, not code in the container, so it needs no database snapshot and no
      * container pre-flight: the same download, signed hash and contract checks as everything else, then a swap that
      * keeps the old copy until the new one is in place. An update that asks for more permissions waits for approval.
