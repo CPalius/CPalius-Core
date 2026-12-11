@@ -11,13 +11,20 @@
 
 namespace Symfony\UX\Icons;
 
+use Symfony\Contracts\Service\ResetInterface;
+
 /**
  * @author Kevin Bond <kevinbond@gmail.com>
  *
  * @internal
  */
-final class IconRenderer implements IconRendererInterface
+final class IconRenderer implements IconRendererInterface, ResetInterface
 {
+    private const MAX_RENDERED = 1000;
+
+    /** @var array<string, string> */
+    private array $rendered = [];
+
     /**
      * @param array<string, mixed>                               $defaultIconAttributes
      * @param array<string, string>                              $iconAliases
@@ -44,6 +51,44 @@ final class IconRenderer implements IconRendererInterface
      */
     public function renderIcon(string $name, array $attributes = []): string
     {
+        if (null === $key = self::cacheKey($name, $attributes)) {
+            return $this->doRenderIcon($name, $attributes);
+        }
+
+        if (isset($this->rendered[$key])) {
+            return $this->rendered[$key];
+        }
+
+        if (\count($this->rendered) >= self::MAX_RENDERED) {
+            $this->rendered = [];
+        }
+
+        return $this->rendered[$key] = $this->doRenderIcon($name, $attributes);
+    }
+
+    public function reset(): void
+    {
+        $this->rendered = [];
+    }
+
+    /**
+     * Pages render the same few icons over and over, and the HTML only depends on the name and the attributes.
+     *
+     * Returns null when an attribute value is not a scalar: Icon::withAttributes() rejects it anyway.
+     */
+    private static function cacheKey(string $name, array $attributes): ?string
+    {
+        foreach ($attributes as $value) {
+            if (!\is_scalar($value)) {
+                return null;
+            }
+        }
+
+        return serialize([$name, $attributes]);
+    }
+
+    private function doRenderIcon(string $name, array $attributes): string
+    {
         $iconName = $this->iconAliases[$name] ?? $name;
 
         $icon = $this->registry->get($iconName);
@@ -62,11 +107,7 @@ final class IconRenderer implements IconRendererInterface
             ...$attributes,
         ]);
 
-        foreach ($this->getPreRenderers() as $preRenderer) {
-            $icon = $preRenderer($icon);
-        }
-
-        return $icon->toHtml();
+        return self::setAriaHidden($icon)->toHtml();
     }
 
     /**
@@ -102,22 +143,19 @@ final class IconRenderer implements IconRendererInterface
     }
 
     /**
-     * @return iterable<callable(Icon): Icon>
-     */
-    private function getPreRenderers(): iterable
-    {
-        yield self::setAriaHidden(...);
-    }
-
-    /**
      * Set `aria-hidden=true` if not defined & no textual alternative provided.
      */
     private static function setAriaHidden(Icon $icon): Icon
     {
-        if ([] === array_intersect(['aria-hidden', 'aria-label', 'aria-labelledby', 'title'], array_keys($icon->getAttributes()))) {
-            return $icon->withAttributes(['aria-hidden' => 'true']);
+        $attributes = $icon->getAttributes();
+
+        foreach (['aria-hidden', 'aria-label', 'aria-labelledby', 'title'] as $name) {
+            // "false" marks an omitted attribute, it provides no textual alternative
+            if (isset($attributes[$name]) && false !== $attributes[$name]) {
+                return $icon;
+            }
         }
 
-        return $icon;
+        return $icon->withAttributes(['aria-hidden' => 'true']);
     }
 }

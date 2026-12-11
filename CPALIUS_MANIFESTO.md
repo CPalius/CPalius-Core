@@ -241,6 +241,14 @@ Law 9.5: How an add-on runs. A parent module (or theme) hands a slot to its add-
 
 Law 9.6: How an add-on updates. Add-ons are published in the signed extension index like modules and themes (type "addons": parent, parent version range, permissions per version) and follow the same channel rules: a private channel adds its own add-ons, the core always comes from stable. An update is a download checked against the signed hash, the same contract and sandbox trial as an install, and a swap that keeps the previous copy until the new one is in place. An update that asks for permissions the installed version did not have is never applied in bulk and never silently: the store shows the new permissions, the old version keeps running, and the user approves it. When a module update leaves an add-on's declared parent range, the add-on is switched off as incompatible while the module update itself goes through. A critical advisory in the signed index switches the affected add-on off on every site when the index is refreshed.
 
+Law 10: Every message a site sends is an AACP template.
+
+Law 10.1: Every module, add-on and theme that sends a mail, a notification mail or a private/system message declares each of them as a mail template (MailTemplateProviderInterface, tag cpalius.mail.template_provider). The module ships the default wording in its own translations; from the first install the template is listed under AACP > Mail templates, where the site owner can edit it and restore the default. A module that builds a subject or body in code and hands it to the mailer, or writes a system message from a string it carries, is rejected in review.
+
+Law 10.2: The module's default is a fallback, not a lock. The edited text is stored by the core and wins over the shipped one; the module never reads its own translation file at send time without going through MailTemplateRenderer. Placeholders a template may use are declared in its definition, so the editor shows them and an unknown one never reaches a member.
+
+Law 10.3: A message written by an operator for many members (a broadcast) is a body inside a template frame, never a free-standing mail: the owner controls the greeting, the sign-off and the design of everything the site sends, and the operator controls the words of that one message.
+
 💡 How to use this Manifesto
 
 Whenever starting a new development sprint or task:

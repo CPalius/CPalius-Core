@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.6.10 - 2026-12-11
+
+Page cache: purging an area now also clears the snapshots stored per language and visitor type, so a deleted forum topic or a changed avatar no longer lingers on the cached forum index. Forum 1.4.8, Seo 1.4.2, Messages 1.2.0 (broadcasts and a welcome message, worded in AACP mail templates). Dependencies match composer.lock. Manifesto Law 10: every mail and system message is an AACP template.
+
 ## 2.6.9 - 2026-12-08
 
 Notification mail says what happened and links to it, instead of showing the internal event name. Forum 1.4.7: the post editor has an HTML source view and tables.
