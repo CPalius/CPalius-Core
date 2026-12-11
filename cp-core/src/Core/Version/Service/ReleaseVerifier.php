@@ -72,4 +72,24 @@ final class ReleaseVerifier
             throw new ReleaseSecurityException('Signature does not match the built-in public key.');
         }
     }
+
+    /**
+     * Whether the manifest's incremental patch carries a valid signature of its own. The patch is optional and the
+     * manifest signature does not cover it (older installations verify that one unchanged), so it is signed apart.
+     *
+     * @param array<string, mixed> $manifest an already verified manifest
+     */
+    public function patchIsValid(array $manifest): bool
+    {
+        $patch = $manifest['patch'] ?? null;
+        $encoded = \is_array($patch) ? ($patch['signature'] ?? null) : null;
+        $signature = \is_string($encoded) ? base64_decode($encoded, true) : false;
+        $key = base64_decode(self::PUBLIC_KEY, true);
+
+        if (!\function_exists('sodium_crypto_sign_verify_detached') || $signature === false || \strlen($signature) !== \SODIUM_CRYPTO_SIGN_BYTES || $key === false) {
+            return false;
+        }
+
+        return sodium_crypto_sign_verify_detached($signature, ReleaseSigner::canonicalPatch((string) ($manifest['version'] ?? ''), $patch), $key);
+    }
 }
