@@ -35,7 +35,7 @@ final class UpdateNotifier
         $status = $this->releases->status();
 
         if ($status !== null && $status['outdated']) {
-            $this->send('core', 'CPalius CMF', $status['version'], 'aacp_updates_index');
+            $this->send('core', 'CPalius CMF', $status['version'], 'aacp_sysupdate_index');
             ++$sent;
         }
 

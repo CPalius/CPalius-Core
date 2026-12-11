@@ -1,0 +1,21 @@
+{% extends 'aacp/layout.html.twig' %}
+
+{% block header %}v{{ entry.version }}{% endblock %}
+
+{% block body %}
+    <div class="mb-sp-sm"><a href="{{ path('aacp_sysupdate_notes') }}" class="text-fs-sm">‹ {{ 'sysupdate.notes'|trans }}</a></div>
+
+    <twig:cp:card>
+        <h2 class="text-fs-md">
+            v{{ entry.version }}
+            {% if entry.version == version %}<span class="badge badge-success ml-1">{{ 'sysupdate.installed'|trans }}</span>{% endif %}
+            <span class="ml-1 font-mono text-fs-xs !text-slate-500">{{ entry.date }}</span>
+        </h2>
+        <div class="cp-prose mt-sp-sm text-fs-sm">{{ html|raw }}</div>
+
+        <div class="mt-sp-sm flex items-center justify-between text-fs-sm">
+            {% if older %}<a href="{{ path('aacp_sysupdate_note', {ver: older}) }}">‹ v{{ older }}</a>{% else %}<span></span>{% endif %}
+            {% if newer %}<a href="{{ path('aacp_sysupdate_note', {ver: newer}) }}">v{{ newer }} ›</a>{% endif %}
+        </div>
+    </twig:cp:card>
+{% endblock %}

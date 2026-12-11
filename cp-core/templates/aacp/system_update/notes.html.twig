@@ -1,0 +1,34 @@
+{% extends 'aacp/layout.html.twig' %}
+
+{% block header %}{{ 'sysupdate.notes'|trans }}{% endblock %}
+
+{% block body %}
+    <div class="mb-sp-sm"><a href="{{ path('aacp_sysupdate_index') }}" class="text-fs-sm">‹ {{ 'sysupdate.title'|trans }}</a></div>
+
+    <twig:cp:card>
+        {% if rows is empty %}
+            <p class="text-fs-sm !text-slate-500">{{ 'sysupdate.notes_empty'|trans }}</p>
+        {% else %}
+            <ul class="divide-y divide-white/10">
+                {% for row in rows %}
+                    <li class="py-sp-xs">
+                        <a href="{{ path('aacp_sysupdate_note', {ver: row.version}) }}" class="block">
+                            <div class="flex items-center justify-between gap-sp-xs text-fs-sm">
+                                <strong>v{{ row.version }}{% if row.version == version %} <span class="badge badge-success ml-1">{{ 'sysupdate.installed'|trans }}</span>{% endif %}</strong>
+                                <span class="font-mono text-fs-xs !text-slate-500">{{ row.date }}</span>
+                            </div>
+                            <p class="mt-1 text-fs-xs !text-slate-400">{{ row.text|slice(0, 160) }}{{ row.text|length > 160 ? '…' : '' }}</p>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if pages > 1 %}
+                <div class="mt-sp-xs flex items-center justify-center gap-sp-xs text-fs-xs">
+                    {% if page > 1 %}<a href="{{ path('aacp_sysupdate_notes', {page: page - 1}) }}">‹</a>{% endif %}
+                    <span>{{ page }} / {{ pages }}</span>
+                    {% if page < pages %}<a href="{{ path('aacp_sysupdate_notes', {page: page + 1}) }}">›</a>{% endif %}
+                </div>
+            {% endif %}
+        {% endif %}
+    </twig:cp:card>
+{% endblock %}

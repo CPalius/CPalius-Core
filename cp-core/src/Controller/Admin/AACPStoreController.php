@@ -178,54 +178,29 @@ final class AACPStoreController extends AbstractController
         $this->assertToken($request);
         $this->catalogue->refreshIfStale();
 
-        $pending = [];
+        // Modules and themes update on the system update screen: one lock, one progress bar, one history.
+        // Add-ons that ask for new permissions are still approved one by one in this store.
         $waiting = 0;
-        foreach (ExtensionCatalogue::TYPES as $type) {
-            foreach ($this->catalogue->entries($type) as $entry) {
-                if ($entry['status'] !== 'update') {
-                    continue;
-                }
-                // An add-on update that asks for more permissions is never applied in bulk: it needs a person's approval.
-                if ($entry['needs_approval'] ?? false) {
-                    ++$waiting;
+        foreach ($this->catalogue->entries('addons') as $entry) {
+            if ($entry['status'] !== 'update') {
+                continue;
+            }
+            if ($entry['needs_approval'] ?? false) {
+                ++$waiting;
 
-                    continue;
-                }
-                $pending[] = [$type, (string) $entry['name']];
+                continue;
+            }
+            // An add-on is interpreted files, not code in the container: it updates in place, right here.
+            $result = $this->installer->install('addons', (string) $entry['name']);
+            if (!$result['success']) {
+                $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.failed', ['reason' => $entry['name'].': '.$result['message']]));
             }
         }
         if ($waiting > 0) {
             $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.approval_waiting', ['count' => $waiting]));
         }
 
-        $done = 0;
-        foreach ($pending as $i => [$type, $name]) {
-            $result = $this->installer->install($type, $name);
-
-            if (!$result['success']) {
-                $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.failed', ['reason' => $name.': '.$result['message']]));
-
-                continue;
-            }
-
-            ++$done;
-
-            if ($result['needsApply']) {
-                $left = \count($pending) - $i - 1;
-                $this->addFlash('store_ok', $this->translator->trans('aacp.store.flash.update_all_partial', ['count' => $done, 'left' => $left]));
-                $this->addFlash('auto_apply', '1');
-                // The updates screen offers to carry on with the rest once this one is applied.
-                $request->getSession()->set('store_update_all_left', $left);
-
-                return $this->redirectToRoute('aacp_updates_index');
-            }
-        }
-
-        if ($done > 0) {
-            $this->addFlash('store_ok', $this->translator->trans('aacp.store.flash.update_all', ['count' => $done]));
-        }
-
-        return $this->redirectToRoute('aacp_store');
+        return $this->redirectToRoute('aacp_sysupdate_index');
     }
 
     /**
