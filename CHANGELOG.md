@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.2 - 2026-12-11
+
+The retired /aacp/updates screen is removed from sites that crossed into 2.7.1 with the previous updater, which never deleted files a release dropped.
+
 ## 2.7.1 - 2026-12-11
 
 The old update screen ("pending work", "cache will be cleared", file patches) is gone. AACP > Updates is the system update screen only (core); it no longer lists modules and themes, which are announced by a notification and updated from AACP > Store > Updates. A newer core, module or theme is announced to the administrators as soon as a check finds it. The notification bell can mark one or all notifications as read and links to a page with every notification. Buttons on the update screens use styles that exist on dark panels.
