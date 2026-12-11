@@ -45,7 +45,7 @@ final class UpdateNotifier
                     continue;
                 }
 
-                $this->send($type.':'.$entry['name'], $entry['title'], $entry['latest'], $type === 'themes' ? 'aacp_theme_store' : 'aacp_store');
+                $this->send($type.':'.$entry['name'], $entry['title'], $entry['latest'], $type === 'addons' ? 'aacp_store' : 'aacp_extension_updates');
                 ++$sent;
             }
         }

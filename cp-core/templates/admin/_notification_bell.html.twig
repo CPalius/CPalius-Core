@@ -26,14 +26,29 @@
             </a>
         {% endif %}
 
+        {% if bell.items is not empty %}
+            <form method="post" action="{{ path('aacp_notifications_read_all') }}" class="px-3 py-1">
+                <input type="hidden" name="_token" value="{{ csrf_token('aacp_notifications') }}">
+                <button type="submit" class="text-fs-xs underline {{ dark|default(false) ? '!text-slate-400 hover:!text-slate-200' : 'text-neutral-500 hover:text-primary-600' }}">{{ 'aacp.notifications.mark_all'|trans }}</button>
+            </form>
+        {% endif %}
+
         {% for item in bell.items %}
-            <a href="{{ item.url }}" class="{{ dark|default(false) ? '!text-slate-300 hover:!bg-white/5' : '' }}">
-                <span class="min-w-0">
-                    <span class="block text-fs-sm">{{ item.text }}</span>
-                    <span class="block text-fs-xs {{ dark|default(false) ? '!text-slate-500' : 'text-neutral-500' }}">{{ item.created_label }}</span>
-                </span>
-            </a>
+            <div class="flex items-start gap-1">
+                <a href="{{ item.url }}" class="min-w-0 grow {{ dark|default(false) ? '!text-slate-300 hover:!bg-white/5' : '' }}">
+                    <span class="min-w-0">
+                        <span class="block text-fs-sm">{{ item.text }}</span>
+                        <span class="block text-fs-xs {{ dark|default(false) ? '!text-slate-500' : 'text-neutral-500' }}">{{ item.created_label }}</span>
+                    </span>
+                </a>
+                <form method="post" action="{{ path('aacp_notifications_read', {id: item.id}) }}" class="shrink-0 pr-2 pt-2">
+                    <input type="hidden" name="_token" value="{{ csrf_token('aacp_notifications') }}">
+                    <button type="submit" class="text-fs-xs underline {{ dark|default(false) ? '!text-slate-400 hover:!text-slate-200' : 'text-neutral-500 hover:text-primary-600' }}" title="{{ 'aacp.notifications.mark_read'|trans }}">✓</button>
+                </form>
+            </div>
         {% endfor %}
+
+        <a href="{{ path('aacp_notifications_index') }}" class="{{ dark|default(false) ? '!text-slate-200 hover:!bg-white/5' : '' }} font-medium">{{ 'aacp.notifications.show_all'|trans }}</a>
 
         {% if bell.pending == 0 and bell.items is empty %}
             <p class="px-3 py-2 text-fs-xs {{ dark|default(false) ? '!text-slate-500' : 'text-neutral-500' }}">{{ 'aacp.layout.header.notifications_empty'|trans }}</p>

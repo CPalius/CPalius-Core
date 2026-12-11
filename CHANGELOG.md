@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.1 - 2026-12-11
+
+The old update screen ("pending work", "cache will be cleared", file patches) is gone. AACP > Updates is the system update screen only (core); it no longer lists modules and themes, which are announced by a notification and updated from AACP > Store > Updates. A newer core, module or theme is announced to the administrators as soon as a check finds it. The notification bell can mark one or all notifications as read and links to a page with every notification. Buttons on the update screens use styles that exist on dark panels.
+
 ## 2.7.0 - 2026-12-11
 
 New system updater. One screen (AACP > Updates) now updates the core, modules and themes the same way: download, signed-checksum check, every file checked before anything live is touched, a short maintenance page, files written atomically, then the database, hooks and module upgrades run with the new code. It shows live progress, the update history, release notes, the installed libraries and a button for database-only updates. Nothing has to be configured; the update comes from the public release feed. If an update is interrupted it can be continued from the screen. The previous screen stays reachable for patches and add-on approvals. Command line: cp:system-update.

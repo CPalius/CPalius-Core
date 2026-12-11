@@ -27,6 +27,14 @@ No backup is taken: every release is on GitHub and the verified staging tree sta
 
 `cp-includes/vendor` ships inside the release. The screen lists the installed libraries, flags a mismatch between `composer.lock` and `vendor/composer/installed.json`, and shows which libraries the last update changed. Composer is never run on the server.
 
-## Not yet moved over
+## Modules and themes
 
-Modules and themes (extension store), patch packages and private channels still use `/aacp/updates` (linked from the new screen).
+Not on the core screen. A notification ("X has an update") links to AACP > Store > Updates (`/aacp/store/updates`), which runs `ExtensionUpdater` on the same lock, progress and history. Add-ons that ask for new permissions are approved one by one in the store.
+
+## Notifications
+
+The core, module and theme updates are announced to the administrators as soon as a check finds them (the update screen and the store refresh trigger it, the 6-hourly cron does too). The bell offers "mark read", "mark all read" and links to `/aacp/notifications`, which lists every notification.
+
+## Retired
+
+The previous update screen (`/aacp/updates`, with "pending work" and file patches) is removed.
