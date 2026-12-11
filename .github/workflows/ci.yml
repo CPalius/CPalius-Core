@@ -1,8 +1,15 @@
 name: CI
 
 on:
+  # Branches only: a release tag points at a commit that main has already run.
   push:
+    branches: [main, ci]
   pull_request:
+
+# A newer push to the same branch replaces the run still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -11,6 +18,8 @@ jobs:
   quality:
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    # The slowest suite takes about 12 minutes; a hung run must not sit for GitHub's default six hours.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

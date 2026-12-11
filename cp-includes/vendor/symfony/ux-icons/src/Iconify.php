@@ -16,6 +16,7 @@ use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 use Symfony\UX\Icons\Exception\HttpClientNotInstalledException;
 use Symfony\UX\Icons\Exception\IconNotFoundException;
 
@@ -27,7 +28,6 @@ use Symfony\UX\Icons\Exception\IconNotFoundException;
 final class Iconify
 {
     public const API_ENDPOINT = 'https://api.iconify.design';
-    private const ATTR_XMLNS_URL = 'http://www.w3.org/2000/svg';
 
     // URL must be 500 chars max (iconify limit)
     // -39 chars: https://api.iconify.design/XXX.json?icons=
@@ -41,6 +41,11 @@ final class Iconify
     private HttpClientInterface $http;
     private \ArrayObject $sets;
     private int $maxIconsQueryLength;
+
+    /**
+     * @var array<string, ResponseInterface>
+     */
+    private array $pendingIcons = [];
 
     public function __construct(
         private CacheInterface $cache,
@@ -57,13 +62,27 @@ final class Iconify
         return $this->sets()[$prefix] ?? throw new \RuntimeException(\sprintf('The icon prefix "%s" does not exist on iconify.design.', $prefix));
     }
 
+    /**
+     * Responses are lazy: requests started in a row run concurrently.
+     */
+    public function prefetchIcon(string $prefix, string $name): void
+    {
+        if (isset($this->pendingIcons[$key = $prefix.':'.$name]) || !isset($this->sets()[$prefix])) {
+            return;
+        }
+
+        $this->pendingIcons[$key] = $this->http()->request('GET', \sprintf('/%s.json?icons=%s', $prefix, $name));
+    }
+
     public function fetchIcon(string $prefix, string $name): Icon
     {
         if (!isset($this->sets()[$prefix])) {
             throw new IconNotFoundException(\sprintf('The icon "%s:%s" does not exist on iconify.design.', $prefix, $name));
         }
 
-        $response = $this->http()->request('GET', \sprintf('/%s.json?icons=%s', $prefix, $name));
+        $this->prefetchIcon($prefix, $name);
+        $response = $this->pendingIcons[$key = $prefix.':'.$name];
+        unset($this->pendingIcons[$key]);
 
         if (200 !== $response->getStatusCode()) {
             throw new IconNotFoundException(\sprintf('The icon "%s:%s" does not exist on iconify.design.', $prefix, $name));
@@ -89,7 +108,7 @@ final class Iconify
 
         try {
             return $this->iconFactory->fromBody($data['icons'][$name]['body'], [
-                'xmlns' => self::ATTR_XMLNS_URL,
+                'xmlns' => IconFactory::SVG_NAMESPACE,
                 'viewBox' => \sprintf('0 0 %s %s', $width ?? $height ?? self::DEFAULT_ICON_WIDTH, $height ?? $width ?? self::DEFAULT_ICON_HEIGHT),
             ]);
         } catch (\RuntimeException $e) {
@@ -142,7 +161,7 @@ final class Iconify
 
             try {
                 $icons[$iconName] = $this->iconFactory->fromBody($iconData['body'], [
-                    'xmlns' => self::ATTR_XMLNS_URL,
+                    'xmlns' => IconFactory::SVG_NAMESPACE,
                     'viewBox' => \sprintf('0 0 %d %d', $width ?? $height ?? self::DEFAULT_ICON_WIDTH, $height ?? $width ?? self::DEFAULT_ICON_HEIGHT),
                 ]);
             } catch (\RuntimeException) {

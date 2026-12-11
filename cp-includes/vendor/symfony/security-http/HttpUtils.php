@@ -16,9 +16,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Exception\ExceptionInterface;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Routing\Generator\ConfigurableRequirementsInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\Matcher\RequestMatcherInterface;
 use Symfony\Component\Routing\Matcher\UrlMatcherInterface;
+use Symfony\Component\Routing\Router;
 
 /**
  * Encapsulates the logic needed to create sub-requests, redirect the user, and match URLs.
@@ -49,10 +51,12 @@ class HttpUtils
      */
     public function createRedirectResponse(Request $request, string $path, int $status = 302): RedirectResponse
     {
-        if (null !== $this->secureDomainRegexp && 'https' === $this->urlMatcher->getContext()->getScheme() && preg_match('#^https?:[/\\\\]{2,}+[^/]++#i', $path, $host) && !preg_match(\sprintf($this->secureDomainRegexp, preg_quote($request->getHttpHost())), $host[0])) {
+        // The host ends at the first "/", "\", "?" or "#", as in browsers.
+        // A "\" right after the host fails the check, because other URL parsers don't end the host there.
+        if (null !== $this->secureDomainRegexp && 'https' === $this->urlMatcher->getContext()->getScheme() && preg_match('#^https?:[/\\\\]{2,}+[^/\\\\?\#]*+\\\\?#i', $path, $host) && !preg_match(\sprintf($this->secureDomainRegexp, preg_quote($request->getHttpHost())), $host[0])) {
             $path = '/';
         }
-        if (null !== $this->domainRegexp && preg_match('#^https?:[/\\\\]{2,}+[^/]++#i', $path, $host) && !preg_match(\sprintf($this->domainRegexp, preg_quote($request->getHttpHost())), $host[0])) {
+        if (null !== $this->domainRegexp && preg_match('#^https?:[/\\\\]{2,}+[^/\\\\?\#]*+\\\\?#i', $path, $host) && !preg_match(\sprintf($this->domainRegexp, preg_quote($request->getHttpHost())), $host[0])) {
             $path = '/';
         }
 
@@ -66,9 +70,12 @@ class HttpUtils
      */
     public function createRequest(Request $request, string $path): Request
     {
+        $server = $request->server->all();
+
         if ($trustedProxies = Request::getTrustedProxies()) {
             Request::setTrustedProxies([], Request::getTrustedHeaderSet());
         }
+        $request->server->remove('SYMFONY_SUB_REQUEST_TRUSTED_HEADER_SET');
 
         // Trusted proxies are disabled above, so getBaseUrl() now returns only the
         // webserver-derived portion of the base URL (e.g. an Apache "Alias /myapp …"
@@ -84,10 +91,13 @@ class HttpUtils
         }
 
         try {
-            $newRequest = Request::create($this->generateUri($request, $path), 'get', [], $request->cookies->all(), [], $request->server->all());
+            $newRequest = Request::create($this->generateUri($request, $path), 'get', [], $request->cookies->all(), [], $server);
         } finally {
             if ($trustedProxies) {
                 Request::setTrustedProxies($trustedProxies, Request::getTrustedHeaderSet());
+            }
+            if (isset($server['SYMFONY_SUB_REQUEST_TRUSTED_HEADER_SET'])) {
+                $request->server->set('SYMFONY_SUB_REQUEST_TRUSTED_HEADER_SET', $server['SYMFONY_SUB_REQUEST_TRUSTED_HEADER_SET']);
             }
             if ($resetBaseUrl) {
                 $context->setBaseUrl($contextBaseUrl);
@@ -174,7 +184,17 @@ class HttpUtils
             throw new \LogicException('You must provide a UrlGeneratorInterface instance to be able to use routes.');
         }
 
-        $url = $this->urlGenerator->generate($path, $request->attributes->all(), UrlGeneratorInterface::ABSOLUTE_URL);
+        // only scalars and stringables can fill path variables, the query string is removed below
+        $parameters = [];
+        foreach ($request->attributes->all() as $key => $value) {
+            if ($value instanceof \Stringable) {
+                $parameters[$key] = (string) $value;
+            } elseif (!\is_array($value) && !\is_object($value)) {
+                $parameters[$key] = $value;
+            }
+        }
+
+        $url = $this->urlGenerator->generate($path, $parameters, UrlGeneratorInterface::ABSOLUTE_URL);
 
         // unnecessary query string parameters must be removed from URL
         // (ie. query parameters that are presents in $attributes)
@@ -205,10 +225,18 @@ class HttpUtils
 
         unset($parameters['_route'], $parameters['_controller']);
 
+        // a parameter that doesn't match the requirements of the route should fail the check instead of logging an error
+        $generator = $this->urlGenerator instanceof Router ? $this->urlGenerator->getGenerator() : $this->urlGenerator;
+        $generator = $generator instanceof ConfigurableRequirementsInterface ? $generator : null;
+        $strictRequirements = $generator?->isStrictRequirements();
+        $generator?->setStrictRequirements(true);
+
         try {
             $url = $this->urlGenerator->generate($route, $parameters);
         } catch (ExceptionInterface) {
             return false;
+        } finally {
+            $generator?->setStrictRequirements($strictRequirements);
         }
 
         return $url === $request->getBaseUrl().$request->getPathInfo();

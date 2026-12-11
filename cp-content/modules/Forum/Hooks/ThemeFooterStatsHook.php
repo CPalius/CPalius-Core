@@ -23,7 +23,14 @@ final class ThemeFooterStatsHook
     #[CpHook('theme.footer.before', priority: 50)]
     public function onFooterBefore(HookContext $context): HookContext
     {
-        $route = (string) $this->requests->getCurrentRequest()?->attributes->get('_route', '');
+        $request = $this->requests->getCurrentRequest();
+        // An error page (deleted topic, missing section) keeps the forum route of the failed request but not the
+        // forum stylesheet, so the card would come out as bare unstyled text.
+        if ($request?->attributes->has('exception')) {
+            return $context;
+        }
+
+        $route = (string) $request?->attributes->get('_route', '');
         // Other modules' pages (blog, portal, pages, home) must not carry forum statistics.
         if (!str_starts_with($route, 'forum_')) {
             return $context;

@@ -31,3 +31,6 @@ services:
 
     Modules\Messages\Mail\:
         resource: '../../Mail/'
+
+    Modules\Messages\Cron\:
+        resource: '../../Cron/'

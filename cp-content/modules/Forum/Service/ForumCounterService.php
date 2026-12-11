@@ -10,7 +10,6 @@ use Modules\Forum\Entity\ForumBoardStats;
 use Modules\Forum\Entity\ForumPost;
 use Modules\Forum\Entity\ForumSection;
 use Modules\Forum\Entity\ForumTopic;
-use Modules\Forum\Entity\ForumTopicViewBuffer;
 use Modules\Forum\Entity\ForumUserStats;
 use Modules\Forum\ForumDiscussionState;
 use Modules\Forum\Repository\ForumBoardStatsRepository;
@@ -39,8 +38,11 @@ final class ForumCounterService
 
     public function recordTopicView(ForumTopic $topic): void
     {
-        $this->entityManager->persist(new ForumTopicViewBuffer($topic));
-        $this->entityManager->flush();
+        // One atomic statement: no lost updates, and updated_at stays put so a view never reorders the topic list.
+        $this->entityManager->getConnection()->executeStatement(
+            'UPDATE cp_forum_topics SET view_count = view_count + 1, updated_at = updated_at WHERE id = ?',
+            [$topic->getId()],
+        );
     }
 
     public function incrementTopic(ForumTopic $topic): void
