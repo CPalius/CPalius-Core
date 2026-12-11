@@ -46,6 +46,43 @@ class NotificationRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    public function countForUser(User $user, bool $unreadOnly = false): int
+    {
+        $qb = $this->createQueryBuilder('n')
+            ->select('COUNT(n.id)')
+            ->andWhere('n.user = :user')
+            ->setParameter('user', $user);
+
+        if ($unreadOnly) {
+            $qb->andWhere('n.readAt IS NULL');
+        }
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * @return list<Notification>
+     */
+    public function findPageForUser(User $user, int $limit, int $offset, bool $unreadOnly = false): array
+    {
+        $qb = $this->createQueryBuilder('n')
+            ->andWhere('n.user = :user')
+            ->setParameter('user', $user)
+            ->orderBy('n.createdAt', 'DESC')
+            ->addOrderBy('n.id', 'DESC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(1, min(100, $limit)));
+
+        if ($unreadOnly) {
+            $qb->andWhere('n.readAt IS NULL');
+        }
+
+        /** @var list<Notification> $rows */
+        $rows = $qb->getQuery()->getResult();
+
+        return $rows;
+    }
+
     public function countUnread(User $user): int
     {
         return (int) $this->createQueryBuilder('n')
