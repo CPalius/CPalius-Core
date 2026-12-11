@@ -146,6 +146,7 @@ final class ReleaseChecker
             'notes_raw' => \is_string($decoded['notes_raw'] ?? null) ? $decoded['notes_raw'] : null,
             'download_zip' => \is_string($decoded['download_zip'] ?? null) ? $decoded['download_zip'] : null,
             'download_sha256' => \is_string($decoded['download_sha256'] ?? null) ? $decoded['download_sha256'] : null,
+            'patch' => \is_array($decoded['patch'] ?? null) ? $decoded['patch'] : null,
             'checked_at' => \is_string($decoded['checked_at'] ?? null) ? $decoded['checked_at'] : null,
             // Recomputed on read, not stored: the running version changes when
             // files are overwritten by an update, and that must flip "outdated"
@@ -512,7 +513,7 @@ final class ReleaseChecker
             $sha = null;
         }
 
-        return [
+        $payload = [
             'version' => $version,
             'released_at' => \is_string($decoded['released_at'] ?? null) ? $decoded['released_at'] : null,
             'critical' => (bool) ($decoded['critical'] ?? false),
@@ -521,6 +522,44 @@ final class ReleaseChecker
             'download_zip' => $zip,
             'download_sha256' => $sha,
         ];
+
+        $patch = $this->readPatch($decoded);
+
+        return $patch === null ? $payload : $payload + ['patch' => $patch];
+    }
+
+    /**
+     * The incremental patch, only when it carries its own valid signature, comes from our release downloads and
+     * names a plain list of relative paths. Anything else is ignored and the full package is used.
+     *
+     * @param array<string, mixed> $decoded a manifest that already passed verification
+     *
+     * @return array{base: string, zip: string, sha256: string, removed: list<string>}|null
+     */
+    private function readPatch(array $decoded): ?array
+    {
+        $patch = $decoded['patch'] ?? null;
+
+        if (!\is_array($patch) || !$this->verifier->patchIsValid($decoded)) {
+            return null;
+        }
+
+        $zip = $this->trustedUrl(\is_string($patch['zip'] ?? null) ? $patch['zip'] : null, [self::CORE_DOWNLOADS]);
+        $sha = \is_string($patch['sha256'] ?? null) ? $patch['sha256'] : '';
+        $base = \is_string($patch['base'] ?? null) ? $patch['base'] : '';
+        $removed = $patch['removed'] ?? [];
+
+        if ($zip === null || preg_match('/^[a-f0-9]{64}$/i', $sha) !== 1 || preg_match('/^\d+(\.\d+){1,3}$/', $base) !== 1 || !\is_array($removed)) {
+            return null;
+        }
+
+        foreach ($removed as $path) {
+            if (!\is_string($path) || $path === '' || str_contains($path, '..') || str_starts_with($path, '/') || str_contains($path, '\\')) {
+                return null;
+            }
+        }
+
+        return ['base' => $base, 'zip' => $zip, 'sha256' => strtolower($sha), 'removed' => array_values($removed)];
     }
 
     /**
