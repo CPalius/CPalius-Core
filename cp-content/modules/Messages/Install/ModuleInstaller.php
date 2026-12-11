@@ -47,6 +47,8 @@ final class ModuleInstaller extends AbstractSqlModuleInstaller
     protected function tables(): array
     {
         return [
+            'cp_message_deliveries',
+            'cp_message_campaigns',
             'cp_message_reports',
             'cp_message_restrictions',
             'cp_message_blocks',

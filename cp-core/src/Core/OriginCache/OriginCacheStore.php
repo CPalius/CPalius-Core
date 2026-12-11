@@ -351,11 +351,28 @@ final class OriginCacheStore
         $dir = $trimmed === ''
             ? $this->root()
             : $this->root().\DIRECTORY_SEPARATOR.str_replace('/', \DIRECTORY_SEPARATOR, $trimmed);
-        if (!is_dir($dir)) {
-            return 0;
+
+        $deleted = 0;
+        if (is_dir($dir)) {
+            $deleted += $this->deleteTree($dir, keepRoot: $dir === $this->root());
         }
 
-        return $this->deleteTree($dir, keepRoot: $dir === $this->root());
+        // Current snapshots live under _ctx/<locale>/<visibility>/<path> (see OriginCacheVaryContext). The
+        // legacy tree above never holds them, so a prefix purge that stopped there left every live page in place.
+        $rel = $this->safeRelative($pathPrefix);
+        $ctxRoot = $this->root().\DIRECTORY_SEPARATOR.'_ctx';
+        if ($rel === '' || !is_dir($ctxRoot)) {
+            return $deleted;
+        }
+
+        foreach (glob($ctxRoot.\DIRECTORY_SEPARATOR.'*'.\DIRECTORY_SEPARATOR.'*', GLOB_ONLYDIR) ?: [] as $variantDir) {
+            $target = $variantDir.\DIRECTORY_SEPARATOR.str_replace('/', \DIRECTORY_SEPARATOR, $rel);
+            if (is_dir($target)) {
+                $deleted += $this->deleteTree($target, keepRoot: false);
+            }
+        }
+
+        return $deleted;
     }
 
     public function purgeExpired(int $ttl): int

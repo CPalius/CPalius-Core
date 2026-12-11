@@ -33,6 +33,18 @@ final class MessagesConfig
         return (bool) $this->settings->get('messages.enabled', true);
     }
 
+    /** The welcome message to new members; off until an operator picks a sender. */
+    public function welcomeEnabled(): bool
+    {
+        return (bool) $this->settings->get('messages.welcome_enabled', false);
+    }
+
+    /** Account the welcome message is written from; 0 = none chosen. */
+    public function welcomeSenderId(): int
+    {
+        return max(0, (int) $this->settings->get('messages.welcome_sender', 0));
+    }
+
     public function allowNewThreads(): bool
     {
         return (bool) $this->settings->get('messages.allow_new_threads', true);

@@ -18,9 +18,9 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\UX\Icons\Exception\IconNotFoundException;
+use Symfony\UX\Icons\IconFinderInterface;
 use Symfony\UX\Icons\Iconify;
 use Symfony\UX\Icons\Registry\LocalSvgIconRegistry;
-use Symfony\UX\Icons\Twig\IconFinder;
 
 /**
  * @author Kevin Bond <kevinbond@gmail.com>
@@ -36,7 +36,7 @@ final class LockIconsCommand extends Command
     public function __construct(
         private Iconify $iconify,
         private LocalSvgIconRegistry $registry,
-        private IconFinder $iconFinder,
+        private IconFinderInterface $iconFinder,
         private readonly array $iconAliases = [],
         private readonly array $iconSetAliases = [],
     ) {
@@ -67,7 +67,10 @@ final class LockIconsCommand extends Command
             $io->comment('Adding icons aliases...');
         }
 
-        foreach ([...array_values($this->iconAliases), ...array_values($finderIcons)] as $icon) {
+        $icons = [...array_values($this->iconAliases), ...$finderIcons];
+        $this->prefetch($icons, $force);
+
+        foreach ($icons as $icon) {
             if (2 !== \count($parts = explode(':', $icon))) {
                 continue;
             }
@@ -116,5 +119,26 @@ final class LockIconsCommand extends Command
         $io->success(\sprintf('Imported %d icons.', $count));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param list<string> $icons
+     */
+    private function prefetch(array $icons, bool $force): void
+    {
+        foreach ($icons as $icon) {
+            if (2 !== \count($parts = explode(':', $icon))) {
+                continue;
+            }
+
+            [$prefix, $name] = $parts;
+            $prefix = $this->iconSetAliases[$prefix] ?? $prefix;
+
+            if (!$force && $this->registry->has($prefix.':'.$name)) {
+                continue;
+            }
+
+            $this->iconify->prefetchIcon($prefix, $name);
+        }
     }
 }

@@ -1,0 +1,111 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}{{ 'messages.menu.broadcast'|trans }}{% endblock %}
+{% block header %}{{ 'messages.menu.broadcast'|trans }}{% endblock %}
+
+{% block body %}
+    {% include '@MessagesModule/admin/_desk_nav.html.twig' %}
+
+    <div class="grid gap-sp-md lg:grid-cols-2">
+        <twig:studio:card title="{{ 'messages.broadcast.new'|trans }}">
+            <twig:block name="content">
+                <p class="mb-3 text-fs-sm text-neutral-500">{{ 'messages.broadcast.new_help'|trans }}</p>
+                <form method="post" action="{{ path('admin_messages_broadcast_send') }}" class="space-y-3">
+                    <input type="hidden" name="_token" value="{{ csrf_token(csrfToken) }}">
+                    <div>
+                        <label class="form-label" for="bc_subject">{{ 'messages.broadcast.subject'|trans }}</label>
+                        <input type="text" id="bc_subject" name="subject" maxlength="191" required class="form-control">
+                    </div>
+                    <div>
+                        <label class="form-label" for="bc_body">{{ 'messages.broadcast.body'|trans }}</label>
+                        <textarea id="bc_body" name="body" rows="8" required class="form-control"></textarea>
+                        <p class="form-help">{{ 'messages.broadcast.body_help'|trans }}</p>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label class="form-label" for="bc_audience">{{ 'messages.broadcast.audience'|trans }}</label>
+                            <select id="bc_audience" name="audience" class="form-control">
+                                <option value="all">{{ 'messages.broadcast.audience.all'|trans }}</option>
+                                <option value="new">{{ 'messages.broadcast.audience.new'|trans }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="bc_days">{{ 'messages.broadcast.days'|trans }}</label>
+                            <input type="number" id="bc_days" name="days" value="7" min="1" max="3650" class="form-control">
+                        </div>
+                    </div>
+                    <p class="text-fs-xs text-neutral-500">{{ 'messages.broadcast.template_note'|trans }}
+                        <a class="underline" href="{{ path('aacp_mail_templates_edit', {key: 'messages.broadcast'}) }}">{{ 'messages.broadcast.edit_template'|trans }}</a></p>
+                    <button type="submit" class="btn btn-primary" onclick="return confirm('{{ 'messages.broadcast.confirm'|trans|e('js') }}')">{{ 'messages.broadcast.send'|trans }}</button>
+                </form>
+            </twig:block>
+        </twig:studio:card>
+
+        <twig:studio:card title="{{ 'messages.broadcast.welcome'|trans }}">
+            <twig:block name="content">
+                <p class="mb-3 text-fs-sm text-neutral-500">{{ 'messages.broadcast.welcome_help'|trans({days: windowDays}) }}</p>
+                <form method="post" action="{{ path('admin_messages_broadcast_welcome') }}" class="space-y-3">
+                    <input type="hidden" name="_token" value="{{ csrf_token(csrfToken) }}">
+                    <label class="flex items-start gap-3 rounded-lg border border-neutral-200 px-3 py-3">
+                        <input type="checkbox" name="welcome_enabled" value="1" class="mt-0.5"{{ welcomeEnabled ? ' checked' : '' }}>
+                        <span class="text-fs-sm font-medium">{{ 'messages.broadcast.welcome_enabled'|trans }}</span>
+                    </label>
+                    <p class="text-fs-sm">
+                        {% if welcomeSender %}
+                            {{ 'messages.broadcast.welcome_sender'|trans({name: welcomeSender.publicDisplayName}) }}
+                        {% else %}
+                            {{ 'messages.broadcast.welcome_sender_none'|trans }}
+                        {% endif %}
+                    </p>
+                    <label class="flex items-center gap-2 text-fs-sm">
+                        <input type="checkbox" name="welcome_sender_me" value="1">
+                        {{ 'messages.broadcast.welcome_sender_me'|trans }}
+                    </label>
+                    {% if welcomeCampaign %}
+                        <p class="text-fs-xs text-neutral-500">{{ 'messages.broadcast.welcome_sent'|trans({count: welcomeCampaign.sentCount}) }}</p>
+                    {% endif %}
+                    <p class="text-fs-xs text-neutral-500"><a class="underline" href="{{ path('aacp_mail_templates_edit', {key: 'messages.welcome'}) }}">{{ 'messages.broadcast.edit_welcome'|trans }}</a></p>
+                    <button type="submit" class="btn btn-primary">{{ 'messages.broadcast.save'|trans }}</button>
+                </form>
+            </twig:block>
+        </twig:studio:card>
+    </div>
+
+    <div class="mt-sp-md">
+    <twig:studio:card title="{{ 'messages.broadcast.history'|trans }}">
+        <twig:block name="content">
+            {% if campaigns is empty %}
+                <p class="text-fs-sm text-neutral-500">{{ 'messages.broadcast.none'|trans }}</p>
+            {% else %}
+                <table class="w-full text-left text-fs-sm">
+                    <thead><tr class="text-neutral-500">
+                        <th class="py-2">{{ 'messages.broadcast.col.subject'|trans }}</th>
+                        <th>{{ 'messages.broadcast.col.status'|trans }}</th>
+                        <th>{{ 'messages.broadcast.col.progress'|trans }}</th>
+                        <th>{{ 'messages.broadcast.col.created'|trans }}</th>
+                        <th></th>
+                    </tr></thead>
+                    <tbody>
+                    {% for c in campaigns %}
+                        <tr class="border-t border-neutral-100">
+                            <td class="py-2">{{ c.subject }}</td>
+                            <td>{{ ('messages.broadcast.status.' ~ c.status)|trans }}</td>
+                            <td>{{ c.sentCount }} / {{ c.totalCount }}{% if c.skippedCount %} ({{ 'messages.broadcast.skipped'|trans({count: c.skippedCount}) }}){% endif %}</td>
+                            <td>{{ c.createdAt|date('d.m.Y H:i') }}</td>
+                            <td>
+                                {% if c.open %}
+                                    <form method="post" action="{{ path('admin_messages_broadcast_cancel', {id: c.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token(csrfToken) }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">{{ 'messages.broadcast.cancel'|trans }}</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </twig:block>
+    </twig:studio:card>
+    </div>
+{% endblock %}
