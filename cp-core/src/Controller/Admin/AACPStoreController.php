@@ -147,6 +147,14 @@ final class AACPStoreController extends AbstractController
 
         $type = $request->request->getString('type');
         $name = $request->request->getString('name');
+
+        // Updating an installed module or theme runs on the system update screen (one lock, one progress bar).
+        if (\in_array($type, ['modules', 'themes'], true) && is_dir($this->getParameter('kernel.project_dir').'/cp-content/'.$type.'/'.basename($name))) {
+            $this->addFlash('success', $this->translator->trans('sysupdate.ext.use_screen'));
+
+            return $this->redirectToRoute('aacp_extension_updates');
+        }
+
         $result = $this->installer->install($type, $name, $request->request->getBoolean('approve'));
 
         if (!$result['success']) {
@@ -156,13 +164,6 @@ final class AACPStoreController extends AbstractController
         }
 
         $this->addFlash('store_ok', $this->translator->trans($result['wasUpdate'] ? 'aacp.store.flash.updated' : 'aacp.store.flash.downloaded', ['name' => $name]));
-
-        // An active module's update finishes on the updates screen (hooks, module upgrade, close maintenance).
-        if ($result['needsApply']) {
-            $this->addFlash('auto_apply', '1');
-
-            return $this->redirectToRoute('aacp_updates_index');
-        }
 
         return $this->redirectToRoute('aacp_store');
     }
@@ -200,7 +201,7 @@ final class AACPStoreController extends AbstractController
             $this->addFlash('store_error', $this->translator->trans('aacp.store.flash.approval_waiting', ['count' => $waiting]));
         }
 
-        return $this->redirectToRoute('aacp_sysupdate_index');
+        return $this->redirectToRoute('aacp_extension_updates');
     }
 
     /**

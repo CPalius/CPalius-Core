@@ -16,6 +16,7 @@ use App\Core\TextFormat\Filter\MarkdownFilter;
 use App\Core\TextFormat\TextFilterContext;
 use App\Core\Version\CpVersion;
 use App\Core\Version\ReleaseChecker;
+use App\Core\Version\UpdateNotifier;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -49,6 +50,7 @@ final class AACPSystemUpdateController extends AbstractController
         private readonly ReleaseChecker $releases,
         private readonly ChangelogReader $changelog,
         private readonly ExtensionCatalogue $catalogue,
+        private readonly UpdateNotifier $notifier,
         private readonly CsrfTokenManagerInterface $csrf,
         private readonly TranslatorInterface $translator,
     ) {
@@ -64,7 +66,7 @@ final class AACPSystemUpdateController extends AbstractController
 
         if (!$running) {
             $this->releases->refreshIfStale(self::CHECK_MAX_AGE);
-            $this->catalogue->refreshIfStale();
+            $this->announce();
         }
 
         $history = $store->history();
@@ -97,7 +99,6 @@ final class AACPSystemUpdateController extends AbstractController
             'historyPage' => $page,
             'historyPages' => $pages,
             'drift' => $drift,
-            'extensionUpdates' => $running ? [] : $this->extensions->pending(),
             'libraryCount' => \count($installed),
             'libraries' => $installed,
             'libraryChanges' => $lastChanges,
@@ -112,6 +113,7 @@ final class AACPSystemUpdateController extends AbstractController
         $this->assertToken($request);
 
         $line = $this->releases->refresh();
+        $this->announce();
         $failed = str_starts_with($line, 'Release check failed');
         $status = $this->releases->status();
 
@@ -281,6 +283,20 @@ final class AACPSystemUpdateController extends AbstractController
         $work();
 
         exit;
+    }
+
+    /**
+     * Tells the administrators (bell) about a newer core, module or theme right away instead of at the next cron run.
+     * One notification per item and version; asking again changes nothing.
+     */
+    private function announce(): void
+    {
+        try {
+            $this->catalogue->refreshIfStale();
+            $this->notifier->announce();
+        } catch (\Throwable) {
+            // A notification is never worth an error page on the update screen.
+        }
     }
 
     private function assertToken(Request $request): void
