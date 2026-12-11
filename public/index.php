@@ -23,6 +23,12 @@ if (!InstallGate::shouldBootApplication($projectDir)) {
     exit;
 }
 
+// System update (cp-core/src/Core/SystemUpdate): 503 while one runs, and notices one whose process died.
+require_once $projectDir.'/cp-core/src/Core/SystemUpdate/UpdateStore.php';
+require_once $projectDir.'/cp-core/src/Core/SystemUpdate/UpdateGate.php';
+\App\Core\SystemUpdate\UpdateGate::handle($projectDir);
+
+// Legacy guard (kept until every site has moved to the system updater).
 // Answers 503 during an update and undoes one whose process died, before any framework code loads.
 require_once $projectDir.'/cp-core/src/Core/Version/Service/AtomicUpdateInstaller.php';
 (new AtomicUpdateInstaller($projectDir))->guardRequest();

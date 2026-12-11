@@ -1,0 +1,32 @@
+# System update
+
+One pipeline updates the core. Screen: AACP > System > Updates (`/aacp/system-update`). CLI: `bin/console cp:system-update [run|finish|resume|database|status]`.
+
+## Flow
+
+| Request | Code that runs | Steps |
+|---|---|---|
+| 1 | old | check feed, download, SHA-256, unpack to staging, PHP syntax check of every changed file, maintenance on, atomic write, remove files the release dropped, purge caches |
+| 2 | **new** | migrations, update hooks, module upgrades, config import, cache rebuild, health check (re-hash written files), record version, maintenance off |
+
+Request 2 is started by the browser the moment request 1 ends, or by the `core.system_update_finish` cron job after 90 seconds, or by `cp:system-update finish`.
+
+## Where the update comes from (no configuration)
+
+The public GitHub release feed read by `ReleaseChecker`, verified with the Ed25519 key built into `ReleaseVerifier`. Nothing is written to `.env`. A private channel carries modules and themes only.
+
+## Recovery
+
+No backup is taken: every release is on GitHub and the verified staging tree stays on disk until the update has finished. A failure before the first live file is written closes the run and reopens the site. A failure after that parks the run as `interrupted`: the site stays under maintenance, `/aacp` and `/cron/execute` stay open, and "Continue the update" repeats the steps (all are idempotent). `UpdateGate` (called from `public/index.php`) detects an update whose process died.
+
+## State
+
+`cp-core/var/system-update/`: `state.json`, `history.json`, `installed.json` (path => sha256 of what the last update wrote, used to delete dropped files), `update.lock`, `maintenance.flag`, `work/`. Log: `cp-core/var/log/system-update.log`.
+
+## Libraries
+
+`cp-includes/vendor` ships inside the release. The screen lists the installed libraries, flags a mismatch between `composer.lock` and `vendor/composer/installed.json`, and shows which libraries the last update changed. Composer is never run on the server.
+
+## Not yet moved over
+
+Modules and themes (extension store), patch packages and private channels still use `/aacp/updates` (linked from the new screen).

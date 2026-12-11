@@ -2,7 +2,7 @@
     <section class="aacp-cmd-panel{{ hiddenWidgets["platform.integrity"] is defined ? ' is-collapsed' }}" data-aacp-widget="platform.integrity" data-card-id="platform.integrity">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 class="aacp-cmd-panel-title !mb-0">{{ 'aacp.pulse.integrity.title'|trans }}</h3>
-            <a href="{{ path('aacp_updates_index') }}" class="aacp-pulse-link">{{ 'aacp.pulse.open_updates'|trans }} →</a>
+            <a href="{{ path('aacp_sysupdate_index') }}" class="aacp-pulse-link">{{ 'aacp.pulse.open_updates'|trans }} →</a>
         </div>
         {% if not pulse.integrity.available|default(false) %}
             <p class="aacp-pulse-unavailable">{{ 'aacp.pulse.unavailable'|trans }}</p>
