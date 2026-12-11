@@ -1,0 +1,43 @@
+{% extends 'aacp/layout.html.twig' %}
+
+{% block header %}{{ 'sysupdate.ext.title'|trans }}{% endblock %}
+
+{% block body %}
+    {% set status = state.status %}
+    {% set parked = status in ['awaiting_finish', 'interrupted'] %}
+
+    <div class="mb-sp-sm"><a href="{{ path('aacp_store') }}" class="text-fs-sm">‹ {{ 'sysupdate.ext.store'|trans }}</a></div>
+
+    <div class="grid gap-sp-md md:grid-cols-2">
+        <div class="space-y-sp-md">
+            <twig:cp:card title="{{ 'sysupdate.ext.title'|trans }}">
+                {% if extensionUpdates is empty %}
+                    <p class="text-fs-sm !text-success-400">{{ 'sysupdate.ext.current'|trans }}</p>
+                {% else %}
+                    <ul class="divide-y divide-white/10">
+                        {% for e in extensionUpdates %}
+                            <li class="flex items-center gap-sp-xs py-1 text-fs-sm">
+                                <input type="checkbox" class="ext-sel" value="{{ e.type }}:{{ e.name }}" checked {{ e.compatible ? '' : 'disabled' }} aria-label="{{ e.title }}">
+                                <span class="grow">
+                                    {{ e.title }}
+                                    <span class="text-fs-xs !text-slate-500">{{ e.type == 'themes' ? ('sysupdate.ext.theme'|trans) : ('sysupdate.ext.module'|trans) }} · {{ e.installed }} → {{ e.latest }}</span>
+                                    {% if not e.compatible %}<span class="block text-fs-xs !text-warning-400">{{ e.problems|join(', ') }}</span>{% endif %}
+                                </span>
+                                {% if e.active %}<span class="badge badge-info">{{ 'sysupdate.ext.active'|trans }}</span>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <button type="button" class="btn btn-primary mt-sp-sm" id="btn-extensions"
+                            data-confirm-text="{{ 'sysupdate.ext.confirm'|trans|e('html_attr') }}" {{ (running or parked) ? 'disabled' : '' }}>
+                        {{ 'sysupdate.ext.button'|trans }}
+                    </button>
+                {% endif %}
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.ext.hint'|trans }}</p>
+            </twig:cp:card>
+
+            {% include 'aacp/system_update/_progress.html.twig' %}
+        </div>
+    </div>
+
+    {% include 'aacp/system_update/_runner.html.twig' %}
+{% endblock %}

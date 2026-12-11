@@ -1,0 +1,11 @@
+{# Shared by the system update and the module/theme update screens. #}
+            <div id="progress-card" class="{{ (running or status != 'idle') ? '' : 'hidden' }}">
+                <twig:cp:card title="{{ 'sysupdate.progress.title'|trans }}">
+                    <div class="h-3 w-full overflow-hidden rounded bg-white/10"><div id="progress-bar" class="h-3 bg-primary-500" data-progress="{{ state.progress }}"></div></div>
+                    <p class="mt-sp-xs text-fs-sm" id="progress-msg">{{ state.message }}</p>
+                    <div class="mt-sp-xs hidden" id="progress-actions">
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-resume">{{ 'sysupdate.progress.resume'|trans }}</button>
+                    </div>
+                    <pre class="mt-sp-xs max-h-56 overflow-auto whitespace-pre-wrap rounded bg-black/40 p-sp-xs text-fs-xs !text-slate-300" id="progress-log">{{ state.log|join("\n") }}</pre>
+                </twig:cp:card>
+            </div>

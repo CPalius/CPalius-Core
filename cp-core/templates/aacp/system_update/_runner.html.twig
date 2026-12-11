@@ -1,0 +1,87 @@
+<script{{ csp_nonce_attr() }}>
+    (function () {
+        var token = {{ token|json_encode|raw }};
+        var urls = {
+            start: {{ path('aacp_sysupdate_start')|json_encode|raw }},
+            finish: {{ path('aacp_sysupdate_finish')|json_encode|raw }},
+            resume: {{ path('aacp_sysupdate_resume')|json_encode|raw }},
+            database: {{ path('aacp_sysupdate_database')|json_encode|raw }},
+            extensions: {{ path('aacp_sysupdate_extensions')|json_encode|raw }},
+            status: {{ path('aacp_sysupdate_status')|json_encode|raw }}
+        };
+        var card = document.getElementById('progress-card');
+        var bar = document.getElementById('progress-bar');
+        var msg = document.getElementById('progress-msg');
+        var logEl = document.getElementById('progress-log');
+        var actions = document.getElementById('progress-actions');
+        var lostText = {{ 'sysupdate.progress.lost'|trans|json_encode|raw }};
+        var finishSent = false, timer = null, fails = 0;
+
+        bar.style.width = (bar.dataset.progress || 0) + '%';
+
+        function render(s) {
+            card.classList.remove('hidden');
+            bar.style.width = (s.progress || 0) + '%';
+            bar.className = 'h-3 ' + (s.status === 'success' ? 'bg-success-500' : (s.status === 'failed' || s.status === 'interrupted' ? 'bg-danger-500' : 'bg-primary-500'));
+            msg.textContent = (s.error && s.status !== 'running') ? s.error : (s.message || '');
+            if (s.log) { logEl.textContent = s.log.join('\n'); logEl.scrollTop = logEl.scrollHeight; }
+            actions.classList.toggle('hidden', s.status !== 'interrupted');
+        }
+
+        function post(url, items) {
+            var body = null;
+            if (items) { body = new FormData(); items.forEach(function (i) { body.append('items[]', i); }); }
+            return fetch(url, { method: 'POST', body: body, headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; }); });
+        }
+
+        function poll() {
+            fetch(urls.status, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (s) {
+                    fails = 0;
+                    render(s);
+                    if (s.status === 'awaiting_finish' && !finishSent) {
+                        finishSent = true;
+                        post(urls.finish);
+                    } else if (s.status !== 'running' && s.status !== 'awaiting_finish') {
+                        clearInterval(timer);
+                        if (s.status === 'success') { setTimeout(function () { location.href = location.pathname; }, 2000); }
+                    }
+                })
+                .catch(function () { if (++fails > 90) { clearInterval(timer); msg.textContent = lostText; } });
+        }
+
+        function watch() { clearInterval(timer); timer = setInterval(poll, 1500); poll(); }
+
+        function disableAll(on) { document.querySelectorAll('#btn-start, #btn-database, #btn-extensions').forEach(function (b) { b.disabled = on; }); }
+
+        function bind(id, url, items) {
+            var b = document.getElementById(id);
+            if (!b) { return; }
+            b.addEventListener('click', function () {
+                var picked = items ? items() : null;
+                if (items && picked.length === 0) { return; }
+                if (!window.confirm(b.dataset.confirmText || '?')) { return; }
+                disableAll(true);
+                finishSent = false;
+                post(url, picked).then(function (j) {
+                    if (!j.ok) { disableAll(false); window.alert(j.error || 'Failed'); return; }
+                    watch();
+                }).catch(function () { disableAll(false); });
+            });
+        }
+
+        bind('btn-start', urls.start);
+        bind('btn-database', urls.database);
+        bind('btn-extensions', urls.extensions, function () {
+            var picked = [];
+            document.querySelectorAll('.ext-sel:checked').forEach(function (c) { picked.push(c.value); });
+            return picked;
+        });
+        var resume = document.getElementById('btn-resume');
+        if (resume) { resume.addEventListener('click', function () { post(urls.resume).then(function (j) { if (j.ok) { finishSent = true; watch(); } else { window.alert(j.error || 'Failed'); } }); }); }
+
+        {% if running or status == 'awaiting_finish' %}watch();{% elseif status == 'interrupted' %}poll();{% endif %}
+    })();
+    </script>
