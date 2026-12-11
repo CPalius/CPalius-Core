@@ -36,6 +36,26 @@ final class ReleaseSigner
     }
 
     /**
+     * The exact bytes signed for an incremental patch. Bound to the release it produces and to the release it starts
+     * from, so a patch cannot be replayed against another pair of versions.
+     *
+     * @param array<string, mixed> $patch
+     */
+    public static function canonicalPatch(string $to, array $patch): string
+    {
+        $removed = array_values(array_filter((array) ($patch['removed'] ?? []), 'is_string'));
+        sort($removed);
+
+        return json_encode([
+            'to' => $to,
+            'base' => (string) ($patch['base'] ?? ''),
+            'zip' => (string) ($patch['zip'] ?? ''),
+            'sha256' => strtolower((string) ($patch['sha256'] ?? '')),
+            'removed' => $removed,
+        ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
      * Returns the manifest with expires_at, min_allowed_version and signature set.
      *
      * @param array<string, mixed> $manifest
@@ -60,6 +80,10 @@ final class ReleaseSigner
 
         $manifest['signature_alg'] = 'ed25519';
         $manifest['signature'] = base64_encode(sodium_crypto_sign_detached(self::canonical($manifest), $secret));
+
+        if (\is_array($manifest['patch'] ?? null)) {
+            $manifest['patch']['signature'] = base64_encode(sodium_crypto_sign_detached(self::canonicalPatch((string) $manifest['version'], $manifest['patch']), $secret));
+        }
 
         sodium_memzero($secret);
 
