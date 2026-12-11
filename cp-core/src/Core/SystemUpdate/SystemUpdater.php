@@ -184,51 +184,23 @@ final class SystemUpdater
             }
 
             $this->store->setState(['to' => $to]);
-            $archive = $this->store->workDir().'/release.zip';
-            $this->store->log('Downloading v'.$to.'…');
-            $size = $this->download($zipUrl, $archive);
-            $this->store->log('Downloaded '.round($size / 1048576, 1).' MB.');
+            $plan = null;
+            $patch = $release['patch'] ?? null;
 
-            $free = @disk_free_space($this->projectDir);
-            if ($free !== false && $free < $size * 3 + 100 * 1048576) {
-                throw new \RuntimeException('Not enough disk space.');
-            }
-
-            $this->store->setState(['phase' => 'verify']);
-            $this->store->log('Checking the package checksum…');
-            $actual = hash_file('sha256', $archive);
-            if (!\is_string($actual) || !hash_equals($sha256, $actual)) {
-                throw new \RuntimeException('Package checksum mismatch: the download is not what the signed release describes.');
-            }
-
-            $this->store->setState(['phase' => 'stage']);
-            $this->store->log('Unpacking and checking every file…');
-            $stageRoot = $this->tree->extract($archive, $this->store->workDir().'/stage');
-            @unlink($archive);
-
-            foreach (self::SIGNATURE_FILES as $required) {
-                if (!is_file($stageRoot.'/'.$required)) {
-                    throw new \RuntimeException('The package is missing '.$required.'; this is not a CPalius release.');
+            if (\is_array($patch)) {
+                try {
+                    $plan = $this->patchPlan($patch, $from, $to);
+                } catch (\Throwable $e) {
+                    $this->store->log('The patch package was not used ('.$e->getMessage().'); downloading the full package instead.');
+                    $this->store->clearWork();
+                    @mkdir($this->store->workDir().'/stage', 0755, true);
                 }
             }
 
-            $all = $this->tree->hash($stageRoot);
-            [$changed, $created] = $this->tree->diff($stageRoot, $all);
-            $this->tree->lint($stageRoot, $changed);
-            $deleted = $this->tree->obsolete($all, (array) ($this->store->installed()['files'] ?? []));
-            $dependencies = DependencyInspector::changes($this->projectDir.'/composer.lock', $stageRoot.'/composer.lock');
+            $plan ??= $this->fullPlan($zipUrl, $sha256, $from, $to);
 
-            $this->store->log(\count($changed).' file(s) will change, '.\count($deleted).' will be removed.');
-            $this->store->writeJson($this->store->workDir().'/plan.json', [
-                'from' => $from,
-                'to' => $to,
-                'stage_root' => $stageRoot,
-                'changed' => $changed,
-                'created' => $created,
-                'deleted' => $deleted,
-                'all' => $all,
-                'dependencies' => $dependencies,
-            ]);
+            $this->store->log(\count($plan['changed']).' file(s) will change, '.\count($plan['deleted']).' will be removed.');
+            $this->store->writeJson($this->store->workDir().'/plan.json', $plan);
 
             $this->applyPlan();
             $this->store->releaseLock();
@@ -236,6 +208,126 @@ final class SystemUpdater
             $this->fail($e, $from, $to);
             $this->store->releaseLock();
         }
+    }
+
+    /**
+     * The incremental path: only the files that differ between the installed release and this one, plus the list of
+     * files the release dropped. Every number in it is covered by the feed signature; anything that does not line
+     * up throws, and the caller falls back to the full package.
+     *
+     * @param array{base: string, zip: string, sha256: string, removed: list<string>} $patch
+     *
+     * @return array<string, mixed>
+     */
+    private function patchPlan(array $patch, string $from, string $to): array
+    {
+        $installed = $this->store->installed();
+        $known = \is_array($installed['files'] ?? null) ? $installed['files'] : [];
+
+        if ($patch['base'] !== $from || ($installed['version'] ?? null) !== $from || $known === []) {
+            throw new \RuntimeException('this installation is not on the exact release the patch starts from');
+        }
+
+        $archive = $this->store->workDir().'/patch.zip';
+        $this->store->log('Downloading the patch v'.$from.' → v'.$to.'…');
+        $size = $this->download($patch['zip'], $archive, 64);
+        $this->store->log('Downloaded '.round($size / 1024, 1).' KB.');
+
+        $this->store->setState(['phase' => 'verify']);
+        $actual = hash_file('sha256', $archive);
+        if (!\is_string($actual) || !hash_equals(strtolower($patch['sha256']), $actual)) {
+            throw new \RuntimeException('patch checksum mismatch');
+        }
+
+        $this->store->setState(['phase' => 'stage']);
+        $stageRoot = $this->tree->extract($archive, $this->store->workDir().'/stage', true);
+        @unlink($archive);
+
+        $files = $this->tree->hash($stageRoot);
+        if (!isset($files['cp-core/src/Core/Version/CpVersion.php'])) {
+            throw new \RuntimeException('the patch does not carry the version file');
+        }
+
+        // A file the patch replaces or removes must still be the one the last update wrote; a hand-edited file is
+        // the full package's job to put right.
+        foreach (array_merge(array_keys($files), $patch['removed']) as $relative) {
+            $live = $this->projectDir.'/'.$relative;
+            if (isset($known[$relative]) && is_file($live) && !hash_equals((string) $known[$relative], (string) hash_file('sha256', $live))) {
+                throw new \RuntimeException($relative.' was changed on this site');
+            }
+        }
+
+        [$changed, $created] = $this->tree->diff($stageRoot, $files);
+        $this->tree->lint($stageRoot, $changed);
+
+        $all = $files + $known;
+        foreach ($patch['removed'] as $relative) {
+            unset($all[$relative]);
+        }
+        ksort($all);
+
+        $lock = $stageRoot.'/composer.lock';
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'stage_root' => $stageRoot,
+            'changed' => $changed,
+            'created' => $created,
+            'deleted' => array_values(array_filter($patch['removed'], static fn (string $r): bool => !isset($files[$r]))),
+            'all' => $all,
+            'dependencies' => is_file($lock) ? DependencyInspector::changes($this->projectDir.'/composer.lock', $lock) : [],
+            'incremental' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function fullPlan(string $zipUrl, string $sha256, string $from, string $to): array
+    {
+        $archive = $this->store->workDir().'/release.zip';
+        $this->store->log('Downloading v'.$to.'…');
+        $size = $this->download($zipUrl, $archive);
+        $this->store->log('Downloaded '.round($size / 1048576, 1).' MB.');
+
+        $free = @disk_free_space($this->projectDir);
+        if ($free !== false && $free < $size * 3 + 100 * 1048576) {
+            throw new \RuntimeException('Not enough disk space.');
+        }
+
+        $this->store->setState(['phase' => 'verify']);
+        $this->store->log('Checking the package checksum…');
+        $actual = hash_file('sha256', $archive);
+        if (!\is_string($actual) || !hash_equals($sha256, $actual)) {
+            throw new \RuntimeException('Package checksum mismatch: the download is not what the signed release describes.');
+        }
+
+        $this->store->setState(['phase' => 'stage']);
+        $this->store->log('Unpacking and checking every file…');
+        $stageRoot = $this->tree->extract($archive, $this->store->workDir().'/stage');
+        @unlink($archive);
+
+        foreach (self::SIGNATURE_FILES as $required) {
+            if (!is_file($stageRoot.'/'.$required)) {
+                throw new \RuntimeException('The package is missing '.$required.'; this is not a CPalius release.');
+            }
+        }
+
+        $all = $this->tree->hash($stageRoot);
+        [$changed, $created] = $this->tree->diff($stageRoot, $all);
+        $this->tree->lint($stageRoot, $changed);
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'stage_root' => $stageRoot,
+            'changed' => $changed,
+            'created' => $created,
+            'deleted' => $this->tree->obsolete($all, (array) ($this->store->installed()['files'] ?? [])),
+            'all' => $all,
+            'dependencies' => DependencyInspector::changes($this->projectDir.'/composer.lock', $stageRoot.'/composer.lock'),
+        ];
     }
 
     /**
@@ -486,7 +578,7 @@ final class SystemUpdater
         return isset($plan['changed'], $plan['all'], $plan['stage_root']) ? $plan : null;
     }
 
-    private function download(string $url, string $target): int
+    private function download(string $url, string $target, int $minBytes = self::MIN_ARCHIVE_BYTES): int
     {
         $client = HttpClient::create([
             'timeout' => 60,
@@ -529,7 +621,7 @@ final class SystemUpdater
                     fclose($handle);
                 }
 
-                if ($written < self::MIN_ARCHIVE_BYTES) {
+                if ($written < $minBytes) {
                     throw new \RuntimeException('The package is implausibly small ('.$written.' bytes).');
                 }
 

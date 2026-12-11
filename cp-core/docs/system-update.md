@@ -38,3 +38,14 @@ The core, module and theme updates are announced to the administrators as soon a
 ## Retired
 
 The previous update screen (`/aacp/updates`, with "pending work" and file patches) is removed.
+
+## Incremental patch (2.7.3)
+
+`latest.json` may carry a `patch` block: `base`, `zip`, `sha256`, `removed[]` and its own `signature`
+(Ed25519, `ReleaseSigner::canonicalPatch`, bound to the release it produces). The main signature does not cover it,
+so installations that predate patches keep verifying the manifest unchanged.
+
+`SystemUpdater::patchPlan()` uses it only when `installed.json` says the site is exactly on `base` and every file the
+patch replaces or removes still matches the hash the last update wrote. Anything else (no `installed.json`, a hand-edited
+file, a bad checksum) falls back to the full package, so a patch can never leave a site in a state the full package would not.
+`yayinla.sh <version> github` builds the patch from the previous published package with `yama-uret.php`.

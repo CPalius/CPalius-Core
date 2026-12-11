@@ -22,7 +22,7 @@ final class ReleaseTree
     /**
      * @return string the directory holding the release (archives are often wrapped in one folder)
      */
-    public function extract(string $archive, string $staging): string
+    public function extract(string $archive, string $staging, bool $flat = false): string
     {
         $zip = new \ZipArchive();
 
@@ -48,7 +48,7 @@ final class ReleaseTree
             throw new \RuntimeException('The package could not be unpacked.');
         }
 
-        if (is_file($staging.'/composer.json')) {
+        if ($flat || is_file($staging.'/composer.json')) {
             return $staging;
         }
 
