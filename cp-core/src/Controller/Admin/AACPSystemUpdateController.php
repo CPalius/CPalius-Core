@@ -40,7 +40,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class AACPSystemUpdateController extends AbstractController
 {
     private const CSRF = 'aacp_sysupdate';
-    private const CHECK_MAX_AGE = 900;
+    private const CHECK_MAX_AGE = 120;
     private const HISTORY_PER_PAGE = 5;
     private const NOTES_PER_PAGE = 6;
 
@@ -63,6 +63,7 @@ final class AACPSystemUpdateController extends AbstractController
     {
         $store = $this->updater->store();
         $running = $store->isRunning();
+        $this->purgeLegacyFiles();
 
         if (!$running) {
             $this->releases->refreshIfStale(self::CHECK_MAX_AGE);
@@ -289,6 +290,27 @@ final class AACPSystemUpdateController extends AbstractController
      * Tells the administrators (bell) about a newer core, module or theme right away instead of at the next cron run.
      * One notification per item and version; asking again changes nothing.
      */
+    /**
+     * Sites moved up by the old updater have no installed.json, so a release
+     * cannot know which files it dropped. These are the files of the retired
+     * update screen; remove them once, whichever way the site got here.
+     */
+    private function purgeLegacyFiles(): void
+    {
+        $root = $this->updater->store()->projectDir().'/cp-core/';
+
+        foreach ([
+            'src/Controller/Admin/AACPUpdateController.php',
+            'templates/aacp/updates/index.html.twig',
+            'tests/Integration/AacpUpdateControllerTest.php',
+        ] as $file) {
+            if (is_file($root.$file)) {
+                @unlink($root.$file);
+            }
+        }
+        @rmdir($root.'templates/aacp/updates');
+    }
+
     private function announce(): void
     {
         try {
