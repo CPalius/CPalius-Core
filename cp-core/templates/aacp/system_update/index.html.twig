@@ -1,0 +1,302 @@
+{% extends 'aacp/layout.html.twig' %}
+
+{% block header %}{{ 'sysupdate.title'|trans }}{% endblock %}
+
+{% block body %}
+    {% set status = state.status %}
+    {% set parked = status in ['awaiting_finish', 'interrupted'] %}
+    {% set canStart = blockers is empty and not running and not parked %}
+    <div class="mb-sp-sm flex flex-wrap items-center justify-between gap-sp-xs">
+        <a href="{{ path('aacp_sysupdate_notes') }}" class="btn btn-secondary btn-sm">{{ 'sysupdate.notes'|trans }}</a>
+        <a href="{{ path('aacp_updates_index') }}" class="text-fs-xs !text-slate-500 hover:underline">{{ 'sysupdate.legacy_link'|trans }}</a>
+    </div>
+
+    <div class="grid gap-sp-md md:grid-cols-2">
+        <div class="space-y-sp-md">
+
+            {# ---- Version ---- #}
+            <twig:cp:card>
+                <p class="text-fs-xs !text-slate-500">{{ 'sysupdate.installed'|trans }}</p>
+                <p class="mt-1 text-fs-lg font-semibold" id="cur-version">v{{ version }} <span class="font-mono text-fs-xs !text-slate-500">{{ releasedAt }}</span></p>
+
+                {% if securityError %}
+                    <div class="toast toast-danger mt-sp-sm" role="alert">
+                        <strong>{{ 'aacp.version.security.title'|trans }}</strong>
+                        <div class="font-mono text-fs-xs">{{ securityError }}</div>
+                    </div>
+                {% endif %}
+
+                {% if release is not null and release.outdated %}
+                    <div class="mt-sp-sm border-t border-white/10 pt-sp-sm">
+                        <h3 class="text-fs-sm">
+                            {{ 'sysupdate.available'|trans({ version: release.version }) }}
+                            {% if release.critical %}<span class="badge badge-danger ml-1">{{ 'sysupdate.critical'|trans }}</span>{% endif %}
+                        </h3>
+                        {% if notes %}
+                            <div class="cp-prose mt-sp-xs text-fs-sm">{{ notes|raw }}</div>
+                        {% elseif release.notes_url %}
+                            <p class="mt-sp-xs text-fs-sm"><a href="{{ release.notes_url }}" target="_blank" rel="noopener">{{ 'aacp.version.notes_link'|trans }}</a></p>
+                        {% endif %}
+                    </div>
+                {% elseif release is not null %}
+                    <p class="mt-sp-sm text-fs-sm !text-success-400">{{ 'sysupdate.up_to_date'|trans }}</p>
+                {% endif %}
+
+                {% if release is not null and release.checked_at %}
+                    <p class="mt-sp-xs font-mono text-fs-xs !text-slate-500">{{ 'aacp.version.checked_at'|trans({ when: release.checked_at|date('Y-m-d H:i') }) }}</p>
+                {% else %}
+                    <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.never_checked'|trans }}</p>
+                {% endif %}
+
+                {% for message in app.flashes('error') %}<div class="toast toast-warning mt-sp-sm">{{ message }}</div>{% endfor %}
+                {% for message in app.flashes('success') %}<div class="toast toast-success mt-sp-sm">{{ message }}</div>{% endfor %}
+
+                {% if release is not null and release.outdated and blockers is not empty and not parked and not running %}
+                    <ul class="mt-sp-sm list-disc pl-4 text-fs-xs !text-warning-400">
+                        {% for key in blockers %}<li>{{ key|trans }}</li>{% endfor %}
+                    </ul>
+                {% endif %}
+
+                <div class="mt-sp-sm flex flex-wrap items-center gap-sp-xs">
+                    <form method="post" action="{{ path('aacp_sysupdate_check') }}">
+                        <input type="hidden" name="_token" value="{{ token }}">
+                        <button type="submit" class="btn btn-secondary" {{ running ? 'disabled' : '' }}>{{ 'aacp.version.check.button'|trans }}</button>
+                    </form>
+                    {% if release is not null and release.outdated %}
+                        <button type="button" class="btn btn-primary" id="btn-start" data-confirm-text="{{ 'sysupdate.confirm_update'|trans|e('html_attr') }}" {{ canStart ? '' : 'disabled' }}>
+                            {{ 'sysupdate.update_now'|trans({ version: release.version }) }}
+                        </button>
+                    {% endif %}
+                </div>
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.maintenance_note'|trans }}</p>
+            </twig:cp:card>
+
+            {# ---- Modules and themes ---- #}
+            <twig:cp:card title="{{ 'sysupdate.ext.title'|trans }}">
+                {% if extensionUpdates is empty %}
+                    <p class="text-fs-sm !text-success-400">{{ 'sysupdate.ext.current'|trans }}</p>
+                {% else %}
+                    <ul class="divide-y divide-white/10">
+                        {% for e in extensionUpdates %}
+                            <li class="flex items-center gap-sp-xs py-1 text-fs-sm">
+                                <input type="checkbox" class="ext-sel" value="{{ e.type }}:{{ e.name }}" checked {{ e.compatible ? '' : 'disabled' }} aria-label="{{ e.title }}">
+                                <span class="grow">
+                                    {{ e.title }}
+                                    <span class="text-fs-xs !text-slate-500">{{ e.type == 'themes' ? ('sysupdate.ext.theme'|trans) : ('sysupdate.ext.module'|trans) }} · {{ e.installed }} → {{ e.latest }}</span>
+                                    {% if not e.compatible %}<span class="block text-fs-xs !text-warning-400">{{ e.problems|join(', ') }}</span>{% endif %}
+                                </span>
+                                {% if e.active %}<span class="badge badge-info">{{ 'sysupdate.ext.active'|trans }}</span>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    <button type="button" class="btn btn-primary mt-sp-sm" id="btn-extensions"
+                            data-confirm-text="{{ 'sysupdate.ext.confirm'|trans|e('html_attr') }}" {{ (running or parked) ? 'disabled' : '' }}>
+                        {{ 'sysupdate.ext.button'|trans }}
+                    </button>
+                {% endif %}
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">
+                    {{ 'sysupdate.ext.hint'|trans }}
+                    <a href="{{ path('aacp_store') }}">{{ 'sysupdate.ext.store'|trans }}</a>
+                </p>
+            </twig:cp:card>
+
+            {# ---- Database ---- #}
+            <twig:cp:card title="{{ 'sysupdate.database.title'|trans }}">
+                {% if pendingDatabase > 0 %}
+                    <div class="toast toast-warning">{{ 'sysupdate.database.pending'|trans({ count: pendingDatabase }) }}</div>
+                {% else %}
+                    <p class="text-fs-sm !text-success-400">{{ 'sysupdate.database.current'|trans }}</p>
+                {% endif %}
+                <button type="button" class="btn {{ pendingDatabase > 0 ? 'btn-primary' : 'btn-secondary' }} mt-sp-sm" id="btn-database"
+                        data-confirm-text="{{ 'sysupdate.database.confirm'|trans|e('html_attr') }}" {{ (running or parked) ? 'disabled' : '' }}>
+                    {{ 'sysupdate.database.button'|trans }}
+                </button>
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.database.hint'|trans }}</p>
+            </twig:cp:card>
+
+            {# ---- Libraries ---- #}
+            <twig:cp:card title="{{ 'sysupdate.libs.title'|trans }}">
+                <p class="text-fs-sm !text-slate-400">{{ 'sysupdate.libs.summary'|trans({ count: libraryCount }) }}</p>
+
+                {% if drift.missing or drift.different %}
+                    <div class="toast toast-warning mt-sp-sm">
+                        <strong>{{ 'sysupdate.libs.drift'|trans }}</strong>
+                        <div class="font-mono text-fs-xs">
+                            {% for name in drift.missing %}{{ name }} ({{ 'sysupdate.libs.missing'|trans }}){% if not loop.last or drift.different %}, {% endif %}{% endfor %}
+                            {% for d in drift.different %}{{ d.name }} ({{ d.installed }} → {{ d.lock }}){% if not loop.last %}, {% endif %}{% endfor %}
+                        </div>
+                        <div class="mt-1 text-fs-xs">{{ 'sysupdate.libs.drift_fix'|trans }}</div>
+                    </div>
+                {% else %}
+                    <p class="mt-sp-xs text-fs-xs !text-success-400">{{ 'sysupdate.libs.in_sync'|trans }}</p>
+                {% endif %}
+
+                {% if libraryChanges %}
+                    <p class="mt-sp-sm text-fs-xs font-semibold !text-slate-300">{{ 'sysupdate.libs.last_changes'|trans }}</p>
+                    <ul class="mt-1 list-disc pl-4 text-fs-xs !text-slate-400">
+                        {% for c in libraryChanges|slice(0, 12) %}
+                            <li>{{ c.name }}: {{ c.from ?: '—' }} → {{ c.to ?: '—' }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% if libraryChanges|length > 12 %}<p class="text-fs-xs !text-slate-500">… +{{ libraryChanges|length - 12 }}</p>{% endif %}
+                {% endif %}
+
+                <details class="mt-sp-sm text-fs-sm">
+                    <summary class="cursor-pointer !text-slate-400">{{ 'sysupdate.libs.list'|trans({ count: libraryCount }) }}</summary>
+                    <div class="mt-sp-xs max-h-72 overflow-auto">
+                        <table class="table w-full text-fs-xs">
+                            {% for name, ver in libraries %}
+                                <tr><td>{{ name }}</td><td class="!text-slate-500">{{ ver }}</td></tr>
+                            {% endfor %}
+                        </table>
+                    </div>
+                </details>
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.libs.hint'|trans }}</p>
+            </twig:cp:card>
+
+            {# ---- Progress ---- #}
+            <div id="progress-card" class="{{ (running or status != 'idle') ? '' : 'hidden' }}">
+                <twig:cp:card title="{{ 'sysupdate.progress.title'|trans }}">
+                    <div class="h-3 w-full overflow-hidden rounded bg-white/10"><div id="progress-bar" class="h-3 bg-primary-500" data-progress="{{ state.progress }}"></div></div>
+                    <p class="mt-sp-xs text-fs-sm" id="progress-msg">{{ state.message }}</p>
+                    <div class="mt-sp-xs hidden" id="progress-actions">
+                        <button type="button" class="btn btn-primary btn-sm" id="btn-resume">{{ 'sysupdate.progress.resume'|trans }}</button>
+                    </div>
+                    <pre class="mt-sp-xs max-h-56 overflow-auto whitespace-pre-wrap rounded bg-black/40 p-sp-xs text-fs-xs !text-slate-300" id="progress-log">{{ state.log|join("\n") }}</pre>
+                </twig:cp:card>
+            </div>
+        </div>
+
+        <div class="space-y-sp-md">
+            {# ---- Preflight ---- #}
+            <twig:cp:card title="{{ 'sysupdate.preflight.title'|trans }}">
+                <ul class="divide-y divide-white/10">
+                    {% for c in checks %}
+                        <li class="flex items-center justify-between gap-sp-xs py-1 text-fs-sm">
+                            <span>{{ ('sysupdate.preflight.' ~ c.label)|trans }}{% if not c.ok and c.detail %} <span class="text-fs-xs !text-slate-500">— {{ c.detail }}</span>{% endif %}</span>
+                            <span class="badge {{ c.ok ? 'badge-success' : 'badge-danger' }}">{{ (c.ok ? 'sysupdate.preflight.ok' : 'sysupdate.preflight.missing')|trans }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </twig:cp:card>
+
+            {# ---- History ---- #}
+            <twig:cp:card title="{{ 'sysupdate.history.title'|trans }}">
+                {% if history is empty %}
+                    <p class="text-fs-sm !text-slate-500">{{ 'sysupdate.history.empty'|trans }}</p>
+                {% else %}
+                    <ul class="divide-y divide-white/10">
+                        {% for h in history %}
+                            {% set hasNotes = h.to in noteVersions %}
+                            <li class="py-sp-xs">
+                                <div class="flex items-center justify-between gap-sp-xs text-fs-sm">
+                                    <span>
+                                        {% if h.kind|default('core') == 'extensions' %}<strong>{{ h.to }}</strong>{% else %}v{{ h.from }} → <strong>v{{ h.to }}</strong>{% endif %}
+                                        {% if hasNotes and h.kind|default('core') == 'core' %}<a class="ml-1 text-fs-xs" href="{{ path('aacp_sysupdate_note', {ver: h.to}) }}">{{ 'sysupdate.history.whats_new'|trans }}</a>{% endif %}
+                                    </span>
+                                    <span class="badge {{ h.status == 'success' ? 'badge-success' : 'badge-danger' }}">{{ ('sysupdate.history.' ~ h.status)|trans }}</span>
+                                </div>
+                                <p class="text-fs-xs !text-slate-500">{{ h.at }} — {{ h.message }}</p>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if historyPages > 1 %}
+                        <div class="mt-sp-xs flex items-center justify-center gap-sp-xs text-fs-xs">
+                            {% if historyPage > 1 %}<a href="{{ path('aacp_sysupdate_index', {hpage: historyPage - 1}) }}">‹</a>{% endif %}
+                            <span>{{ historyPage }} / {{ historyPages }}</span>
+                            {% if historyPage < historyPages %}<a href="{{ path('aacp_sysupdate_index', {hpage: historyPage + 1}) }}">›</a>{% endif %}
+                        </div>
+                    {% endif %}
+                {% endif %}
+            </twig:cp:card>
+        </div>
+    </div>
+
+    <script{{ csp_nonce_attr() }}>
+    (function () {
+        var token = {{ token|json_encode|raw }};
+        var urls = {
+            start: {{ path('aacp_sysupdate_start')|json_encode|raw }},
+            finish: {{ path('aacp_sysupdate_finish')|json_encode|raw }},
+            resume: {{ path('aacp_sysupdate_resume')|json_encode|raw }},
+            database: {{ path('aacp_sysupdate_database')|json_encode|raw }},
+            extensions: {{ path('aacp_sysupdate_extensions')|json_encode|raw }},
+            status: {{ path('aacp_sysupdate_status')|json_encode|raw }}
+        };
+        var card = document.getElementById('progress-card');
+        var bar = document.getElementById('progress-bar');
+        var msg = document.getElementById('progress-msg');
+        var logEl = document.getElementById('progress-log');
+        var actions = document.getElementById('progress-actions');
+        var lostText = {{ 'sysupdate.progress.lost'|trans|json_encode|raw }};
+        var finishSent = false, timer = null, fails = 0;
+
+        bar.style.width = (bar.dataset.progress || 0) + '%';
+
+        function render(s) {
+            card.classList.remove('hidden');
+            bar.style.width = (s.progress || 0) + '%';
+            bar.className = 'h-3 ' + (s.status === 'success' ? 'bg-success-500' : (s.status === 'failed' || s.status === 'interrupted' ? 'bg-danger-500' : 'bg-primary-500'));
+            msg.textContent = (s.error && s.status !== 'running') ? s.error : (s.message || '');
+            if (s.log) { logEl.textContent = s.log.join('\n'); logEl.scrollTop = logEl.scrollHeight; }
+            actions.classList.toggle('hidden', s.status !== 'interrupted');
+        }
+
+        function post(url, items) {
+            var body = null;
+            if (items) { body = new FormData(); items.forEach(function (i) { body.append('items[]', i); }); }
+            return fetch(url, { method: 'POST', body: body, headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; }); });
+        }
+
+        function poll() {
+            fetch(urls.status, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (s) {
+                    fails = 0;
+                    render(s);
+                    if (s.status === 'awaiting_finish' && !finishSent) {
+                        finishSent = true;
+                        post(urls.finish);
+                    } else if (s.status !== 'running' && s.status !== 'awaiting_finish') {
+                        clearInterval(timer);
+                        if (s.status === 'success') { setTimeout(function () { location.href = location.pathname; }, 2000); }
+                    }
+                })
+                .catch(function () { if (++fails > 90) { clearInterval(timer); msg.textContent = lostText; } });
+        }
+
+        function watch() { clearInterval(timer); timer = setInterval(poll, 1500); poll(); }
+
+        function disableAll(on) { document.querySelectorAll('#btn-start, #btn-database, #btn-extensions').forEach(function (b) { b.disabled = on; }); }
+
+        function bind(id, url, items) {
+            var b = document.getElementById(id);
+            if (!b) { return; }
+            b.addEventListener('click', function () {
+                var picked = items ? items() : null;
+                if (items && picked.length === 0) { return; }
+                if (!window.confirm(b.dataset.confirmText || '?')) { return; }
+                disableAll(true);
+                finishSent = false;
+                post(url, picked).then(function (j) {
+                    if (!j.ok) { disableAll(false); window.alert(j.error || 'Failed'); return; }
+                    watch();
+                }).catch(function () { disableAll(false); });
+            });
+        }
+
+        bind('btn-start', urls.start);
+        bind('btn-database', urls.database);
+        bind('btn-extensions', urls.extensions, function () {
+            var picked = [];
+            document.querySelectorAll('.ext-sel:checked').forEach(function (c) { picked.push(c.value); });
+            return picked;
+        });
+        var resume = document.getElementById('btn-resume');
+        if (resume) { resume.addEventListener('click', function () { post(urls.resume).then(function (j) { if (j.ok) { finishSent = true; watch(); } else { window.alert(j.error || 'Failed'); } }); }); }
+
+        {% if running or status == 'awaiting_finish' %}watch();{% elseif status == 'interrupted' %}poll();{% endif %}
+    })();
+    </script>
+{% endblock %}

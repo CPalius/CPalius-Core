@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Core\Security\Reauth\RequiresRecentAuth;
-use App\Core\Annotation\CpAdminMenu;
 use App\Core\Cache\CacheRebuildManager;
 use App\Core\Extension\ExtensionCatalogue;
 use App\Core\TextFormat\Filter\MarkdownFilter;
@@ -75,7 +74,6 @@ final class AACPUpdateController extends AbstractController
     }
 
     #[Route('', name: 'index', methods: ['GET'])]
-    #[CpAdminMenu(label: 'aacp.updates.menu', icon: 'heroicons:arrow-path', panel: 'aacp', priority: 25, capability: 'system.update.manage', parent: 'aacp_hub_system')]
     public function index(Request $request): Response
     {
         // Opening the screen is the operator asking "where do I stand?", so the

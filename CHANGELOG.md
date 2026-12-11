@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.0 - 2026-12-11
+
+New system updater. One screen (AACP > Updates) now updates the core, modules and themes the same way: download, signed-checksum check, every file checked before anything live is touched, a short maintenance page, files written atomically, then the database, hooks and module upgrades run with the new code. It shows live progress, the update history, release notes, the installed libraries and a button for database-only updates. Nothing has to be configured; the update comes from the public release feed. If an update is interrupted it can be continued from the screen. The previous screen stays reachable for patches and add-on approvals. Command line: cp:system-update.
+
 ## 2.6.10 - 2026-12-11
 
 Page cache: purging an area now also clears the snapshots stored per language and visitor type, so a deleted forum topic or a changed avatar no longer lingers on the cached forum index. Forum 1.4.8, Seo 1.4.2, Messages 1.2.0 (broadcasts and a welcome message, worded in AACP mail templates). Dependencies match composer.lock. Manifesto Law 10: every mail and system message is an AACP template.
