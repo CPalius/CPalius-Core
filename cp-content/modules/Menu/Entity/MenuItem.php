@@ -140,7 +140,8 @@ class MenuItem implements TranslatableInterface
 
     public function setUrl(?string $url): static
     {
-        $this->url = $url;
+        // Printed into href on every page: a script-bearing scheme is dropped (browsers ignore spaces and control characters inside it).
+        $this->url = $url !== null && preg_match('/^(?:javascript|data|vbscript):/i', (string) preg_replace('/[\x00-\x20]+/', '', $url)) === 1 ? null : $url;
 
         return $this;
     }

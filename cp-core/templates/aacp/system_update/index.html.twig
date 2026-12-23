@@ -70,6 +70,21 @@
                 <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.maintenance_note'|trans }}</p>
             </twig:cp:card>
 
+            {# ---- Private channel (modules and themes only) ---- #}
+            <twig:cp:card title="{{ 'aacp.version.channel.title'|trans }}">
+                <form method="post" action="{{ path('aacp_sysupdate_channel') }}" class="grid gap-sp-xs">
+                    <input type="hidden" name="_token" value="{{ token }}">
+                    <label class="text-fs-xs" for="channel-name">{{ 'aacp.version.channel.name'|trans }}</label>
+                    <input id="channel-name" name="channel" class="form-control" maxlength="64" autocomplete="off" value="{{ channel }}" placeholder="{{ 'aacp.version.channel.placeholder'|trans|e('html_attr') }}">
+                    <label class="text-fs-xs" for="channel-url">{{ 'aacp.version.channel.url'|trans }}</label>
+                    <input id="channel-url" name="channel_url" class="form-control" maxlength="200" autocomplete="off" value="{{ channelUrl }}" placeholder="https://updateserver.comez.dev/CPalius/">
+                    <label class="text-fs-xs" for="channel-key">{{ 'aacp.version.channel.key'|trans }}</label>
+                    <input id="channel-key" name="channel_key" class="form-control font-mono" autocomplete="off" value="{{ channelKey }}" placeholder="{{ 'aacp.version.channel.key_placeholder'|trans|e('html_attr') }}">
+                    <div><button type="submit" class="btn btn-outline-primary" {{ running ? 'disabled' : '' }}>{{ 'aacp.version.channel.save'|trans }}</button></div>
+                </form>
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'aacp.version.channel.hint'|trans }}</p>
+            </twig:cp:card>
+
             {# ---- Database ---- #}
             <twig:cp:card title="{{ 'sysupdate.database.title'|trans }}">
                 {% if pendingDatabase > 0 %}

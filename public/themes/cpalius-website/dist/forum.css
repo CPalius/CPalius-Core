@@ -4112,3 +4112,32 @@ blockquote.cp-quote-post-0,
 .forum-post__body figure.table { margin: 0 0 1em; overflow-x: auto; }
 .forum-post__body table { width: 100%; border-collapse: collapse; }
 .forum-post__body th, .forum-post__body td { border: 1px solid var(--cp-border, rgba(127,127,127,.3)); padding: .45rem .6rem; text-align: left; color: var(--cp-text); }
+
+/* ---- Telefon düzeltmesi: yukarıdaki 4 sütunlu kural telefon kuralını eziyordu, başlık sütunu birkaç piksele sıkışıyordu ---- */
+@media (max-width: 900px) {
+  .forum-board { grid-template-columns: 40px minmax(0, 1fr); align-items: start; }
+  .forum-board__body { min-width: 0; }
+  .forum-board__body h3, .forum-board__body p { overflow-wrap: anywhere; }
+  .forum-board__stats { display: flex; grid-column: 2; gap: 1.1rem; justify-content: flex-start; text-align: left; margin-top: -.2rem; }
+  .forum-board__stat-col { flex-direction: row; align-items: baseline; gap: .35rem; }
+  .forum-board__last { display: none; }
+}
+@media (max-width: 640px) {
+  .forum-postbit { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; text-align: left; gap: 4px 12px; }
+  .forum-postbit .forum-avatar { flex: none; }
+}
+.forum-post__body { overflow-wrap: anywhere; }
+.forum-post__body pre, .forum-post__body table { max-width: 100%; overflow-x: auto; display: block; }
+.forum-post__body img, .forum-post__body video, .forum-post__body iframe { max-width: 100%; height: auto; }
+
+/* ---- Ek dosyalar: metnin altında kendi satırında, esnek gövde tarafından sıkıştırılmaz ---- */
+.forum-attachments { flex: none; margin: 0 18px 16px; padding-top: 14px; border-top: 1px solid var(--slw-border); }
+.forum-attachments li { max-width: 100%; }
+.forum-attachments li > a { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--slw-border); border-radius: 8px; padding: .45rem .75rem; font-size: .88rem; color: var(--cp-text); }
+.forum-attachments li > a:hover { border-color: var(--cp-accent); color: var(--cp-accent); }
+.forum-attachments li > a.forum-lightbox { padding: 0; line-height: 0; }
+.forum-attachments__img { display: block; max-width: 220px; max-height: 160px; width: auto; height: auto; }
+
+/* ---- Kartlar ve istatistik kaydırma gözlemcisine bağlı kalmaz; boş kart alanı yer tutmaz ---- */
+.forum-cards.fade-in, .forum-stats.fade-in { opacity: 1; transform: none; transition: none; }
+.forum-cards:not(:has(.forum-cards__card)) { display: none; }
