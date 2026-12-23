@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.4 - 2026-12-23
+
+Security vulnerabilities closed.
+
 ## 2.7.3 - 2026-12-11
 
 Incremental update packages. A release can carry a small patch holding only the files that changed since the previous release plus the list of files it dropped; the updater downloads it when this site is exactly on that previous release and none of the affected files was edited here, and falls back to the full package otherwise. The patch has its own Ed25519 signature, so older installations keep verifying the feed unchanged.

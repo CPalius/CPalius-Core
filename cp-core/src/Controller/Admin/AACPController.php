@@ -182,6 +182,7 @@ final class AACPController
     #[Route('/aacp/recovery/modules/{dirName}/deactivate', name: 'aacp_recovery_module_deactivate', methods: ['POST'])]
     public function recoveryDeactivateModule(string $dirName, Request $request): RedirectResponse
     {
+        $this->assertRecoveryNotFlooding($request);
         $submittedToken = (string) $request->request->get('recovery_token', '');
         if ($this->recoveryToken === '' || $submittedToken === '' || !hash_equals($this->recoveryToken, $submittedToken)) {
             throw new AccessDeniedHttpException($this->translator->trans('aacp.system.recovery_token_invalid'));

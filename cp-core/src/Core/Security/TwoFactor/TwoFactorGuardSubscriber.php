@@ -136,8 +136,12 @@ final class TwoFactorGuardSubscriber implements EventSubscriberInterface
                 $event->setResponse($this->challenge($request, self::CHALLENGE_PATH));
             }
         } catch (\Throwable) {
-            // A broken second-factor gate must not lock the site; the challenge
-            // routes themselves still refuse to let an unverified session through.
+            // A broken gate must not lock the public site, but it must never wave through the administration:
+            // a password alone (session or cache read failing) would otherwise open /aacp and /admin.
+            $path = $request->getPathInfo();
+            if (str_starts_with($path, '/aacp') || str_starts_with($path, '/admin')) {
+                $event->setResponse(new Response('Second-factor check unavailable. Try again shortly.', Response::HTTP_SERVICE_UNAVAILABLE, ['Retry-After' => '30']));
+            }
         }
     }
 

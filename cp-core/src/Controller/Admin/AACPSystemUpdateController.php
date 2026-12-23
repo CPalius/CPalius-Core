@@ -91,6 +91,9 @@ final class AACPSystemUpdateController extends AbstractController
             'release' => $release,
             'notes' => $release !== null && $release['outdated'] ? $this->renderNotes($release['version']) : null,
             'securityError' => $this->releases->securityError(),
+            'channel' => $this->releases->channel(),
+            'channelUrl' => $this->releases->channelUrl(),
+            'channelKey' => $this->releases->channelPublicKey(),
             'blockers' => $this->updater->blockers(),
             'checks' => $this->updater->preflight(),
             'state' => $store->state(),
@@ -123,6 +126,35 @@ final class AACPSystemUpdateController extends AbstractController
             : ($status !== null && $status['outdated']
                 ? $this->translator->trans('aacp.version.check.found', ['version' => $status['version']])
                 : $this->translator->trans('aacp.version.check.current', ['version' => CpVersion::VERSION])));
+
+        return $this->redirectToRoute('aacp_sysupdate_index');
+    }
+
+    #[Route('/channel', name: 'channel', methods: ['POST'])]
+    #[RequiresRecentAuth]
+    public function channel(Request $request): Response
+    {
+        $this->assertToken($request);
+
+        $name = (string) $request->request->get('channel', '');
+        $saved = $this->releases->changeChannel(
+            $name,
+            (string) $request->request->get('channel_url', ''),
+            (string) $request->request->get('channel_key', ''),
+        );
+
+        if (!$saved) {
+            $this->addFlash('error', $this->translator->trans('aacp.version.channel.invalid'));
+
+            return $this->redirectToRoute('aacp_sysupdate_index');
+        }
+
+        if (trim($name) === '') {
+            $this->addFlash('success', $this->translator->trans('aacp.version.channel.cleared'));
+        } else {
+            $this->catalogue->refresh();
+            $this->addFlash('success', $this->translator->trans('aacp.version.channel.saved'));
+        }
 
         return $this->redirectToRoute('aacp_sysupdate_index');
     }
