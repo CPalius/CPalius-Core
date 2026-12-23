@@ -7,6 +7,7 @@ namespace Modules\Forum\Service;
 use Doctrine\ORM\EntityManagerInterface;
 use Modules\Forum\Entity\ForumSmilie;
 use Modules\Forum\Repository\ForumSmilieRepository;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * The smilie set the composer and the post body share.
@@ -44,6 +45,14 @@ final class ForumSmilieCatalog
         ['codes' => [':thumbsdown:'], 'title' => 'Thumbs down', 'emoji' => '👎'],
     ];
 
+    /** Emoji with a bundled Twemoji graphic in Resources/emoji. */
+    private const TWEMOJI = [
+        '😊' => '1f60a', '😞' => '1f61e', '😃' => '1f603', '😛' => '1f61b',
+        '😉' => '1f609', '😮' => '1f62e', '😐' => '1f610', '😎' => '1f60e',
+        '😡' => '1f621', '😕' => '1f615', '🙄' => '1f644', '😱' => '1f631',
+        '😳' => '1f633', '❤️' => '2764', '❤' => '2764', '👍' => '1f44d', '👎' => '1f44e',
+    ];
+
     /** @var list<array{codes: list<string>, title: string, image: string, emoji: string, category: string, inEditor: bool}>|null */
     private ?array $entries = null;
 
@@ -55,6 +64,7 @@ final class ForumSmilieCatalog
     public function __construct(
         private readonly ?ForumSmilieRepository $repository = null,
         private readonly ?EntityManagerInterface $entityManager = null,
+        private readonly ?UrlGeneratorInterface $urlGenerator = null,
     ) {
     }
 
@@ -79,6 +89,11 @@ final class ForumSmilieCatalog
         ));
     }
 
+    /**
+     * @param string $text decoded plain text (a DOM text node)
+     *
+     * @return string|null HTML with everything but the smilies escaped, or null when nothing matched
+     */
     public function replace(string $text): ?string
     {
         $this->hydrate();
@@ -87,11 +102,22 @@ final class ForumSmilieCatalog
             return null;
         }
 
-        return (string) preg_replace_callback($this->pattern, function (array $match): string {
-            $entry = $this->byCode[$match[0]] ?? null;
+        $parts = preg_split($this->pattern, $text, -1, \PREG_SPLIT_DELIM_CAPTURE);
 
-            return $entry === null ? $match[0] : $this->markup($entry);
-        }, $text);
+        if ($parts === false) {
+            return null;
+        }
+
+        $html = '';
+
+        foreach ($parts as $i => $part) {
+            $entry = $i % 2 === 1 ? ($this->byCode[$part] ?? null) : null;
+            $html .= $entry === null
+                ? htmlspecialchars($part, \ENT_NOQUOTES | \ENT_SUBSTITUTE, 'UTF-8')
+                : $this->markup($entry);
+        }
+
+        return $html;
     }
 
     /**
@@ -123,10 +149,30 @@ final class ForumSmilieCatalog
         }
 
         if ($entry['emoji'] !== '') {
+            $src = $this->twemojiUrl($entry['emoji']);
+
+            if ($src !== null) {
+                return '<img class="forum-smilie forum-smilie--twemoji" src="'.$src.'" alt="'.$entry['emoji'].'" title="'.$title.'" width="20" height="20">';
+            }
+
             return '<span class="forum-smilie forum-smilie--emoji" title="'.$title.'">'.$entry['emoji'].'</span>';
         }
 
         return $alt;
+    }
+
+    private function twemojiUrl(string $emoji): ?string
+    {
+        if ($this->urlGenerator === null || !isset(self::TWEMOJI[$emoji])) {
+            return null;
+        }
+
+        try {
+            return htmlspecialchars($this->urlGenerator->generate('forum_emoji', ['code' => self::TWEMOJI[$emoji]]), \ENT_QUOTES, 'UTF-8');
+        } catch (\Throwable) {
+            // Stale route cache right after a module update: the native emoji still shows.
+            return null;
+        }
     }
 
     private function hydrate(): void
@@ -233,10 +279,21 @@ final class ForumSmilieCatalog
             }
         }
 
+        // The picker inserts the Unicode character itself; draw it like its code.
+        foreach ($this->entries ?? [] as $entry) {
+            if ($entry['image'] !== '' || !isset(self::TWEMOJI[$entry['emoji']])) {
+                continue;
+            }
+            foreach (array_keys(self::TWEMOJI, self::TWEMOJI[$entry['emoji']], true) as $char) {
+                $this->byCode[$char] ??= $entry;
+                $quoted[] = $char;
+            }
+        }
+
         usort($quoted, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
 
         $this->pattern = $quoted === []
             ? null
-            : '/'.implode('|', array_map(static fn (string $c): string => preg_quote($c, '/'), $quoted)).'/u';
+            : '/('.implode('|', array_map(static fn (string $c): string => preg_quote($c, '/'), array_unique($quoted))).')/u';
     }
 }
