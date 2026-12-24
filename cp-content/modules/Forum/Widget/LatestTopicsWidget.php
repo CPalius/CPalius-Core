@@ -17,7 +17,7 @@ final class LatestTopicsWidget extends ForumTopicListWidget
         return 'heroicons:chat-bubble-left-right';
     }
 
-    protected function load(int $limit, string $locale): array
+    protected function load(int $limit, ?string $locale): array
     {
         return $this->topics->findLatest($limit, 0, $locale);
     }

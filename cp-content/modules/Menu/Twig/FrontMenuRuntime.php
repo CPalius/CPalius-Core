@@ -28,6 +28,7 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
     private const CACHE_TTL_SECONDS = 300;
 
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly MenuRepository $menuRepository,
         private readonly MenuItemRepository $menuItemRepository,
         private readonly NodeRepository $nodeRepository,
@@ -60,8 +61,12 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
                 $allItems = $this->menuItemRepository->findAllByMenu($menu);
                 $items = [];
                 $idsInLocale = [];
+                $itemLocale = $locale;
+                if ($this->contentScope->isShared() && array_filter($allItems, static fn ($i): bool => $i->getLocale() === $locale) === []) {
+                    $itemLocale = $this->contentScope->structureLocale($locale);
+                }
                 foreach ($allItems as $menuItem) {
-                    if ($menuItem->getLocale() !== $locale) {
+                    if ($menuItem->getLocale() !== $itemLocale) {
                         continue;
                     }
                     $items[] = $menuItem;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Core\Localization\ContentScope;
 use App\Entity\Node;
 use App\Entity\NodeFieldIndex;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -16,7 +17,7 @@ use Symfony\Component\Uid\Uuid;
  */
 class NodeRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(ManagerRegistry $registry, private readonly ContentScope $contentScope)
     {
         parent::__construct($registry, Node::class);
     }
@@ -253,13 +254,11 @@ class NodeRepository extends ServiceEntityRepository
      */
     public function createPublishedByTypeAndLocaleQueryBuilder(string $type, string $locale): QueryBuilder
     {
-        return $this->createQueryBuilder('n')
+        return $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->orderBy('n.publishedAt', 'DESC');
     }
@@ -269,15 +268,13 @@ class NodeRepository extends ServiceEntityRepository
      */
     public function createPublishedByCategoryQueryBuilder(int $categoryId, string $type, string $locale): QueryBuilder
     {
-        return $this->createQueryBuilder('n')
+        return $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->innerJoin('n.categories', 'c')
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->andWhere('c.id = :categoryId')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->setParameter('categoryId', $categoryId)
             ->orderBy('n.publishedAt', 'DESC');
@@ -288,15 +285,13 @@ class NodeRepository extends ServiceEntityRepository
      */
     public function createPublishedByTagQueryBuilder(string $tagSlug, string $type, string $locale): QueryBuilder
     {
-        return $this->createQueryBuilder('n')
+        return $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->innerJoin('n.tags', 't')
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->andWhere('t.slug = :slug')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->setParameter('slug', $tagSlug)
             ->orderBy('n.publishedAt', 'DESC');
@@ -309,15 +304,13 @@ class NodeRepository extends ServiceEntityRepository
      */
     public function findPublishedArchiveGroups(string $type, string $locale): array
     {
-        $publishedDates = $this->createQueryBuilder('n')
+        $publishedDates = $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->select('n.publishedAt AS publishedAt')
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->andWhere('n.publishedAt IS NOT NULL')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->getQuery()
             ->getResult();
@@ -349,15 +342,13 @@ class NodeRepository extends ServiceEntityRepository
         $rangeStart = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month));
         $rangeEnd = $rangeStart->modify('first day of next month');
 
-        return $this->createQueryBuilder('n')
+        return $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->andWhere('n.publishedAt >= :rangeStart')
             ->andWhere('n.publishedAt < :rangeEnd')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->setParameter('rangeStart', $rangeStart)
             ->setParameter('rangeEnd', $rangeEnd)
@@ -369,14 +360,12 @@ class NodeRepository extends ServiceEntityRepository
      */
     public function createSearchQueryBuilder(string $searchTerm, string $type, string $locale): QueryBuilder
     {
-        return $this->createQueryBuilder('n')
+        return $this->readableIn($this->createQueryBuilder('n'), $locale)
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :status')
             ->andWhere('n.deletedAt IS NULL')
             ->andWhere('n.title LIKE :term')
             ->setParameter('type', $type)
-            ->setParameter('locale', $locale)
             ->setParameter('status', Node::STATUS_PUBLISHED)
             ->setParameter('term', '%'.addcslashes($searchTerm, '%_').'%')
             ->orderBy('n.publishedAt', 'DESC');
@@ -675,5 +664,11 @@ class NodeRepository extends ServiceEntityRepository
             'valueInt' => (int) $rawValue,
             default => $rawValue,
         };
+    }
+    private function readableIn(QueryBuilder $qb, string $locale): QueryBuilder
+    {
+        $this->contentScope->restrict($qb, 'n', Node::class, $locale, "{s}.status = 'published' AND {s}.deletedAt IS NULL");
+
+        return $qb;
     }
 }

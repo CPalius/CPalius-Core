@@ -19,6 +19,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final class ForumSearchProvider implements SearchProviderInterface
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly ForumSearchService $searchService,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly ForumGuestView $guestView,
@@ -48,7 +49,7 @@ final class ForumSearchProvider implements SearchProviderInterface
     public function search(string $term, string $locale, int $limit): SearchGroup
     {
         $hideBodies = $this->guestView->hidePostBodies();
-        $results = $this->searchService->search($term, $hideBodies ? 'topics' : 'all', null, $limit, $locale);
+        $results = $this->searchService->search($term, $hideBodies ? 'topics' : 'all', null, $limit, $this->contentScope->filterLocale($locale));
         $hits = [];
         $seenTopicIds = [];
 

@@ -17,7 +17,7 @@ final class NewestTopicsWidget extends ForumTopicListWidget
         return 'heroicons:sparkles';
     }
 
-    protected function load(int $limit, string $locale): array
+    protected function load(int $limit, ?string $locale): array
     {
         return $this->topics->findNewestOpened($limit, 0, $locale);
     }
