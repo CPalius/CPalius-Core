@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.6 - 2026-12-25
+
+The 2.7.5 update stopped on PHP 8.4 with a syntax error in symfony/polyfill-uuid; the package is back on the previous version of that library.
+
 ## 2.7.5 - 2026-12-24
 
 Interface and content languages separated; extensions carry their own translations; the core installs without any module; dependency security updates.
