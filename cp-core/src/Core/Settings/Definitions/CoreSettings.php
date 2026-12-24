@@ -25,6 +25,10 @@ use App\Core\Theme\ThemeRegistry;
 #[CpSetting(key: 'core.maintenance_title', label: 'settings.core.maintenance_title', type: 'text', default: '', group: 'genel', translatable: true)]
 #[CpSetting(key: 'core.maintenance_message', label: 'settings.core.maintenance_message', type: 'textarea', default: '', group: 'genel', translatable: true)]
 #[CpSetting(key: 'core.default_locale', label: 'settings.core.default_locale', type: 'select', default: 'tr', group: 'genel')]
+#[CpSetting(key: 'core.content_language_mode', label: 'settings.core.content_language_mode', type: 'select', default: 'separate', variants: [
+    'shared' => 'settings.content_language_mode.shared',
+    'separate' => 'settings.content_language_mode.separate',
+], group: 'genel')]
 #[CpSetting(key: 'core.timezone', label: 'settings.core.timezone', type: 'select', default: 'Europe/Istanbul', variants: [
     'Europe/Istanbul' => 'settings.timezone.europe_istanbul',
     'Europe/London' => 'settings.timezone.europe_london',

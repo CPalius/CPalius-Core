@@ -14,6 +14,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class BoardStatsWidget extends AbstractForumWidget
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly ForumBoardStatsRepository $stats,
         private readonly TranslatorInterface $translator,
     ) {
@@ -39,7 +40,7 @@ final class BoardStatsWidget extends AbstractForumWidget
 
     public function render(array $settings, WidgetRenderContext $context): string
     {
-        $stats = $this->stats->findOneByLocale($context->locale);
+        $stats = $this->stats->findOneByLocale($this->contentScope->structureLocale($context->locale));
         if ($stats === null) {
             return '';
         }

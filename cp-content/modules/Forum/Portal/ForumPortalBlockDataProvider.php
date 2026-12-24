@@ -26,6 +26,7 @@ final class ForumPortalBlockDataProvider implements PortalBlockDataProviderInter
     ];
 
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly ForumTopicRepository $forumTopicRepository,
         private readonly ForumPostRepository $forumPostRepository,
         private readonly ForumSectionRepository $forumSectionRepository,
@@ -46,9 +47,9 @@ final class ForumPortalBlockDataProvider implements PortalBlockDataProviderInter
         $filtered = $this->wordFilterService->termsForViewer();
 
         return match ($blockId) {
-            'latest_forum_topics' => $this->wrapItems($this->forumTopicRepository->findLatest($limit, 0, $locale, $filtered)),
-            'popular_forum_topics' => $this->wrapItems($this->forumTopicRepository->findPopular($limit, $locale, $filtered)),
-            'latest_forum_posts' => $this->wrapItems($this->forumPostRepository->findLatest($limit, $locale)),
+            'latest_forum_topics' => $this->wrapItems($this->forumTopicRepository->findLatest($limit, 0, $this->contentScope->filterLocale($locale), $filtered)),
+            'popular_forum_topics' => $this->wrapItems($this->forumTopicRepository->findPopular($limit, $this->contentScope->filterLocale($locale), $filtered)),
+            'latest_forum_posts' => $this->wrapItems($this->forumPostRepository->findLatest($limit, $this->contentScope->filterLocale($locale))),
             'forum_boards' => $this->wrapItems($this->loadForumBoards($locale, $limit)),
             'forum_stats' => $this->aggregateForumStats($locale),
             default => null,
@@ -70,7 +71,7 @@ final class ForumPortalBlockDataProvider implements PortalBlockDataProviderInter
      */
     private function loadForumBoards(string $locale, int $limit): array
     {
-        $sections = $this->forumSectionRepository->findAllByLocale($locale);
+        $sections = $this->forumSectionRepository->findAllByLocale($this->contentScope->structureLocale($locale));
         $boards = array_values(array_filter(
             $sections,
             static fn (ForumSection $s): bool => $s->allowsTopics(),
@@ -88,7 +89,7 @@ final class ForumPortalBlockDataProvider implements PortalBlockDataProviderInter
     /** @return array{topics: int, posts: int, sections: int} */
     private function aggregateForumStats(string $locale): array
     {
-        $sections = $this->forumSectionRepository->findAllByLocale($locale);
+        $sections = $this->forumSectionRepository->findAllByLocale($this->contentScope->structureLocale($locale));
         $topics = 0;
         $posts = 0;
         $boardCount = 0;

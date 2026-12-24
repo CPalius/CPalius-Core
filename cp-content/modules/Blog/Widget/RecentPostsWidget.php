@@ -44,7 +44,8 @@ final class RecentPostsWidget extends AbstractBlogWidget
         $current = $context->subject instanceof Node ? $context->subject->getId() : null;
         $exclude = !empty($settings['exclude_current']) && $current !== null;
 
-        $posts = $this->nodes->findPublishedByTypeAndLocale('post', $context->locale, $limit + ($exclude ? 1 : 0));
+        $posts = $this->nodes->createPublishedByTypeAndLocaleQueryBuilder('post', $context->locale)
+            ->setMaxResults($limit + ($exclude ? 1 : 0))->getQuery()->getResult();
         if ($exclude) {
             $posts = array_values(array_filter($posts, static fn (Node $post): bool => $post->getId() !== $current));
         }

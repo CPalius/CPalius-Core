@@ -19,6 +19,7 @@ final class ForumTopicCards
     public const MAX_LIMIT = 10;
 
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly SettingsRegistry $settings,
         private readonly ForumTopicRepository $topics,
         private readonly ForumSectionHierarchyService $hierarchy,
@@ -54,7 +55,8 @@ final class ForumTopicCards
             return null;
         }
 
-        $ids = $this->sectionIds($locale);
+        $ids = $this->sectionIds($this->contentScope->structureLocale($locale));
+        $locale = $this->contentScope->filterLocale($locale);
         $terms = $this->wordFilter->termsForViewer();
 
         return [

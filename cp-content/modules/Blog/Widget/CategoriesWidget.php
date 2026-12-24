@@ -15,6 +15,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final class CategoriesWidget extends AbstractBlogWidget
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly CategoryRepository $categories,
         private readonly UrlGeneratorInterface $urls,
     ) {
@@ -41,10 +42,10 @@ final class CategoriesWidget extends AbstractBlogWidget
 
     public function render(array $settings, WidgetRenderContext $context): string
     {
-        $counts = $this->categories->countPublishedPostsByLocale('post', $context->locale);
+        $counts = $this->categories->countPublishedPostsByLocale('post', $this->contentScope->structureLocale($context->locale));
 
         return $this->branch(
-            $this->categories->findTreeByLocale($context->locale),
+            $this->categories->findTreeByLocale($this->contentScope->structureLocale($context->locale)),
             $counts,
             $context->locale,
             !empty($settings['show_count']),

@@ -6,6 +6,7 @@ namespace Modules\Blog\Service;
 
 use App\Core\Settings\SettingsRegistry;
 use App\Core\Taxonomy\Entity\Term;
+use App\Core\Localization\ContentScope;
 use App\Entity\Node;
 use App\Entity\NodeFieldIndex;
 use App\Repository\AssetRepository;
@@ -26,6 +27,7 @@ final class BlogAppearanceService
     private const RELATED_STRATEGIES = ['same_category', 'same_tags', 'fixed_category', 'latest'];
 
     public function __construct(
+        private readonly ContentScope $contentScope,
         private readonly SettingsRegistry $settingsRegistry,
         private readonly AssetRepository $assetRepository,
         private readonly NodeRepository $nodeRepository,
@@ -144,8 +146,8 @@ final class BlogAppearanceService
     public function resolveCategoryTree(string $locale): array
     {
         return [
-            'roots' => $this->categoryRepository->findTreeByLocale($locale),
-            'postCounts' => $this->categoryRepository->countPublishedPostsByLocale(self::NODE_TYPE, $locale),
+            'roots' => $this->categoryRepository->findTreeByLocale($this->contentScope->structureLocale($locale)),
+            'postCounts' => $this->categoryRepository->countPublishedPostsByLocale(self::NODE_TYPE, $this->contentScope->structureLocale($locale)),
         ];
     }
 

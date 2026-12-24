@@ -16,6 +16,7 @@ use Modules\Blog\Entity\BlogComment;
 final class MostCommentedWidget extends AbstractBlogWidget
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly EntityManagerInterface $entityManager,
         private readonly NodeRepository $nodes,
         private readonly BlogWidgetOutput $output,
@@ -65,7 +66,7 @@ final class MostCommentedWidget extends AbstractBlogWidget
         $items = [];
         foreach ($counts as $id => $total) {
             $post = $byId[$id] ?? null;
-            if (!$post instanceof Node || $post->getType() !== 'post' || $post->getLocale() !== $context->locale
+            if (!$post instanceof Node || $post->getType() !== 'post' || !\in_array($this->contentScope->filterLocale($context->locale), [null, $post->getLocale()], true)
                 || $post->getStatus() !== Node::STATUS_PUBLISHED || $post->getDeletedAt() !== null) {
                 continue;
             }

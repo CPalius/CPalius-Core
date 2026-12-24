@@ -24,7 +24,7 @@ final class BlogPortalBlockDataProvider implements PortalBlockDataProviderInterf
     public function provide(string $blockId, array $block, string $locale): ?array
     {
         $limit = max(1, (int) ($block['limit'] ?? 5));
-        $items = $this->nodeRepository->findPublishedByTypeAndLocale(self::NODE_TYPE_POST, $locale, $limit);
+        $items = $this->nodeRepository->createPublishedByTypeAndLocaleQueryBuilder(self::NODE_TYPE_POST, $locale)->setMaxResults($limit)->getQuery()->getResult();
 
         return $items === [] ? null : ['items' => $items];
     }

@@ -16,6 +16,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class LatestCommentsWidget extends AbstractBlogWidget
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly EntityManagerInterface $entityManager,
         private readonly BlogWidgetOutput $output,
         private readonly TranslatorInterface $translator,
@@ -45,26 +46,29 @@ final class LatestCommentsWidget extends AbstractBlogWidget
         $limit = max(1, (int) ($settings['limit'] ?? 5));
         $excerpt = max(0, (int) ($settings['excerpt'] ?? 70));
 
-        /** @var list<BlogComment> $comments */
-        $comments = $this->entityManager->createQueryBuilder()
+        $query = $this->entityManager->createQueryBuilder()
             ->select('c', 'n')
             ->from(BlogComment::class, 'c')
             ->innerJoin('c.node', 'n')
             ->andWhere('c.status = :status')
             ->andWhere('n.type = :type')
-            ->andWhere('n.locale = :locale')
             ->andWhere('n.status = :published')
             ->andWhere('n.deletedAt IS NULL')
             ->setParameter('status', BlogComment::STATUS_APPROVED)
             ->setParameter('type', 'post')
-            ->setParameter('locale', $context->locale)
             ->setParameter('published', Node::STATUS_PUBLISHED)
             ->orderBy('c.createdAt', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+            ->setMaxResults($limit);
+
+        $locale = $this->contentScope->filterLocale($context->locale);
+        if ($locale !== null) {
+            $query->andWhere('n.locale = :locale')->setParameter('locale', $locale);
+        }
+
+        $comments = $query->getQuery()->getResult();
 
         $items = [];
+        /** @var BlogComment $comment */
         foreach ($comments as $comment) {
             $post = $comment->getNode();
             $line = $this->translator->trans('blog.widget.comment_on', [
