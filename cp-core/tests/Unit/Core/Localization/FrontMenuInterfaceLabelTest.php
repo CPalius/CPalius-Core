@@ -53,13 +53,15 @@ final class FrontMenuInterfaceLabelTest extends TestCase
 
         $translator = new Translator('tr');
         $cache = new ArrayAdapter();
+        $locales = new LocaleProvider($locales, new ArrayAdapter(), 'en', 'en');
         $runtime = new FrontMenuRuntime(
+            new \App\Core\Localization\ContentScope($this->createStub(\App\Core\Settings\SettingsRegistry::class), $locales),
             $menus,
             $items,
             $nodes,
             $cache,
             new RequestStack(),
-            new LocaleProvider($locales, new ArrayAdapter(), 'en', 'en'),
+            $locales,
             $this->createStub(UrlGeneratorInterface::class),
             new ModuleContributionCatalog(),
             $translator,

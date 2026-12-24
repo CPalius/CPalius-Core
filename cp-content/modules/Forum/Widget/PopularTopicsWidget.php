@@ -17,7 +17,7 @@ final class PopularTopicsWidget extends ForumTopicListWidget
         return 'heroicons:fire';
     }
 
-    protected function load(int $limit, string $locale): array
+    protected function load(int $limit, ?string $locale): array
     {
         return $this->topics->findPopular($limit, $locale);
     }

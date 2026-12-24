@@ -8,6 +8,7 @@ use App\Core\OriginCache\CacheTagCollector;
 use App\Core\Pagination\PaginatedResult;
 use App\Core\Pagination\Paginator;
 use App\Core\Taxonomy\Entity\Term;
+use App\Core\Localization\ContentScope;
 use App\Entity\Node;
 use App\Entity\User;
 use App\Repository\CategoryRepository;
@@ -20,6 +21,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -31,6 +33,7 @@ final class PostFrontController extends AbstractController
     private const NODE_TYPE = 'post';
 
     public function __construct(
+        private readonly ContentScope $contentScope,
         private readonly NodeRepository $nodeRepository,
         private readonly CategoryRepository $categoryRepository,
         private readonly Paginator $paginator,
@@ -84,12 +87,13 @@ final class PostFrontController extends AbstractController
     {
         $locale = $request->getLocale();
 
-        $category = $this->categoryRepository->findOneBySlug($slug, $locale);
+        $categoryLocale = $this->contentScope->structureLocale($locale);
+        $category = $this->categoryRepository->findOneBySlug($slug, $categoryLocale);
         if (!$category instanceof Term) {
             return $this->resolveCrossLocaleCategory($slug, $locale);
         }
 
-        $qb = $this->nodeRepository->createPublishedByCategoryQueryBuilder($category->getId(), self::NODE_TYPE, $locale);
+        $qb = $this->nodeRepository->createPublishedByCategoryQueryBuilder($category->getId(), self::NODE_TYPE, $categoryLocale);
         $result = $this->paginator->paginate(
             $qb,
             $request->query->getInt('page', 1),
@@ -210,6 +214,11 @@ final class PostFrontController extends AbstractController
         $locale = $request->getLocale();
         $node = $this->nodeRepository->findOnePublishedBySlugAndLocale($slug, $locale);
         $preview = false;
+        $original = false;
+
+        if (!$node instanceof Node && ($node = $this->originalFor($slug, $locale)) instanceof Node) {
+            $original = true;
+        }
 
         if (!$node instanceof Node || $node->getType() !== self::NODE_TYPE) {
             // A draft or scheduled post is visible to the people who may edit it (author, or an admin),
@@ -241,6 +250,11 @@ final class PostFrontController extends AbstractController
             ),
         ]);
 
+        if ($original) {
+            // The same text is reachable under every language; search engines get one address for it.
+            $response->headers->set('Link', \sprintf('<%s>; rel="canonical"', $this->generateUrl('blog_show', ['_locale' => $node->getLocale(), 'slug' => $node->getSlug()], UrlGeneratorInterface::ABSOLUTE_URL)));
+        }
+
         if ($preview) {
             // Never indexed, never stored by a shared cache.
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
@@ -249,6 +263,21 @@ final class PostFrontController extends AbstractController
         }
 
         return $response;
+    }
+
+    /** Shared content: a post with no version in the reader's language is shown in the one it was written in. */
+    private function originalFor(string $slug, string $locale): ?Node
+    {
+        if (!$this->contentScope->isShared()) {
+            return null;
+        }
+
+        $source = $this->nodeRepository->findOnePublishedBySlug($slug, self::NODE_TYPE);
+        $groupId = $source?->getTranslationGroupId();
+        $translation = $groupId !== null ? $this->nodeRepository->findTranslation($groupId, $locale) : null;
+
+        // A published translation has its own address; resolveCrossLocalePost redirects to it.
+        return $translation instanceof Node && $translation->getStatus() === Node::STATUS_PUBLISHED && $translation->getDeletedAt() === null ? null : $source;
     }
 
     /**

@@ -17,13 +17,14 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 abstract class ForumTopicListWidget extends AbstractForumWidget
 {
     public function __construct(
+        protected readonly \App\Core\Localization\ContentScope $contentScope,
         protected readonly ForumTopicRepository $topics,
         protected readonly UrlGeneratorInterface $urls,
     ) {
     }
 
     /** @return list<ForumTopic> */
-    abstract protected function load(int $limit, string $locale): array;
+    abstract protected function load(int $limit, ?string $locale): array;
 
     public function fields(): array
     {
@@ -36,7 +37,7 @@ abstract class ForumTopicListWidget extends AbstractForumWidget
 
     public function render(array $settings, WidgetRenderContext $context): string
     {
-        $topics = $this->load(max(1, (int) ($settings['limit'] ?? 5)), $context->locale);
+        $topics = $this->load(max(1, (int) ($settings['limit'] ?? 5)), $this->contentScope->filterLocale($context->locale));
         $items = [];
 
         foreach ($topics as $topic) {
@@ -48,7 +49,7 @@ abstract class ForumTopicListWidget extends AbstractForumWidget
                 $meta[] = $topic->getFirstPosterName();
             }
 
-            $url = $this->urls->generate('forum_topic', ['topicId' => $topic->getId(), 'slug' => $topic->getSlug() ?? '', '_locale' => $topic->getLocale()]);
+            $url = $this->urls->generate('forum_topic', ['topicId' => $topic->getId(), 'slug' => $topic->getSlug() ?? '', '_locale' => $this->contentScope->isShared() ? $context->locale : $topic->getLocale()]);
             $items[] = WidgetHtml::link($url, $topic->getTitle())
                 .($meta !== [] ? ' <small class="text-muted">'.WidgetHtml::esc(implode(' · ', $meta)).'</small>' : '');
         }

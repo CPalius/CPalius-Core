@@ -368,7 +368,7 @@ final class ForumTopicRepository extends ServiceEntityRepository
      *
      * @return list<ForumTopic>
      */
-    public function findInSections(array $sectionIds, bool $popular, int $limit, string $contentLocale, array $excludeTitleTerms = []): array
+    public function findInSections(array $sectionIds, bool $popular, int $limit, ?string $contentLocale, array $excludeTitleTerms = []): array
     {
         if ($sectionIds === []) {
             return [];
