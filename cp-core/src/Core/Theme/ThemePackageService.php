@@ -80,7 +80,7 @@ final class ThemePackageService
             $dirName = $unpacked['dirName'];
             $targetDir = rtrim($this->themesDir, '/\\').'/'.$dirName;
 
-            $problems = ThemePackageContract::problems($sourceDir);
+            $problems = ThemePackageContract::packageProblems($sourceDir);
             if ($problems === []) {
                 $problems = $this->lintSources($sourceDir);
             }

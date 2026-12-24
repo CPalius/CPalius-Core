@@ -10,6 +10,18 @@ namespace App\Core\Module;
  */
 final class CompileFailureAttributor
 {
+    /** A missing environment variable is the server's fault, not a module's: switching modules off would outlive the fix. */
+    public static function isEnvironmentFailure(\Throwable $error): bool
+    {
+        for ($e = $error; $e !== null; $e = $e->getPrevious()) {
+            if ($e instanceof \Symfony\Component\DependencyInjection\Exception\EnvNotFoundException) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @param list<string> $moduleBundleClasses the active module bundle classes, e.g. Modules\Tours\ToursModule
      *

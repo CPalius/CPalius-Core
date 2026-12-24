@@ -177,3 +177,10 @@ pages.validation.group_title_max: "Group name cannot be longer than {limit} char
 pages.validation.group_slug_max: "Identifier cannot be longer than {limit} characters."
 pages.validation.group_slug_format: "Identifier may only contain lowercase letters, numbers and hyphens."
 pages.form.sync_locales: "AI-written translations of this page: {locales}. Tick to apply your changes to them too; translations written by hand are left alone."
+
+# Moved out of the core catalogue.
+studio.dashboard.create.page: "+ New Page"
+studio.dashboard.type.page: "Page"
+studio.dashboard.kind.pages: "Pages"
+studio.dashboard.link.pages: "Page Management"
+site.search.source.pages: "Pages"

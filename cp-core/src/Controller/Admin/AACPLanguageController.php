@@ -163,6 +163,26 @@ final class AACPLanguageController extends AbstractController
         return $this->redirectToRoute('aacp_languages_index');
     }
 
+    #[Route('/{id}/toggle-interface', name: 'toggle_interface', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function toggleInterface(int $id, Request $request): RedirectResponse
+    {
+        $this->assertToken($request);
+        $locale = $this->find($id);
+
+        // The last interface language stays: the panel has to be readable in something.
+        if ($locale->isInterface() && $this->locales->count(['isInterface' => true]) <= 1) {
+            $this->addFlash('error', $this->translator->trans('aacp.languages.error.last_interface'));
+
+            return $this->redirectToRoute('aacp_languages_index');
+        }
+
+        $locale->setIsInterface(!$locale->isInterface());
+        $this->entityManager->flush();
+        $this->provider->invalidate();
+
+        return $this->redirectToRoute('aacp_languages_index');
+    }
+
     /**
      * Refused while content still uses the language: nodes keep the locale as a
      * plain code, so deleting it would leave pages nobody can reach or edit.

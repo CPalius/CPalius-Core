@@ -15,7 +15,10 @@
                         <li><a href="{{ item.url }}"{{ item.attributes|raw }}><i class="bi bi-{{ item.icon ?: 'chevron-right' }}"></i> {{ item.label }}</a></li>
                     {% else %}
                         <li><a href="{{ path('site_home') }}#about"><i class="bi bi-chevron-right"></i> {{ 'website.footer.about'|trans }}</a></li>
-                        <li><a href="{{ path('blog_index') }}"><i class="bi bi-chevron-right"></i> {{ 'website.footer.blog'|trans }}</a></li>
+                        {% set blogUrl = cp_path_if_exists('blog_index') %}
+                        {% if blogUrl %}
+                            <li><a href="{{ blogUrl }}"><i class="bi bi-chevron-right"></i> {{ 'website.footer.blog'|trans }}</a></li>
+                        {% endif %}
                     {% endfor %}
                 </ul>
             </div>

@@ -81,7 +81,7 @@ class Form extends Link implements \ArrayAccess
             }
 
             if (!$field instanceof Field\FileFormField && $field->hasValue()) {
-                $values[$name] = $field->getValue();
+                $values[$name] = $field instanceof ChoiceFormField ? $field->getSubmittedValue() : $field->getValue();
             }
         }
 
@@ -124,8 +124,15 @@ class Form extends Link implements \ArrayAccess
         foreach ($this->getValues() as $name => $value) {
             $qs = http_build_query([$name => $value], '', '&');
             if ($qs) {
+                // parse_str() strips leading spaces and ignores names that start with a bracket
                 parse_str($qs, $expandedValue);
-                $varName = substr($name, 0, \strlen(key($expandedValue)));
+
+                if (!$expandedValue) {
+                    $values[] = [$name => $value];
+                    continue;
+                }
+
+                $varName = substr($name, 0, strspn($name, ' ') + \strlen(key($expandedValue)));
                 $values[] = [$varName => current($expandedValue)];
             }
         }
@@ -149,8 +156,15 @@ class Form extends Link implements \ArrayAccess
         foreach ($this->getFiles() as $name => $value) {
             $qs = http_build_query([$name => $value], '', '&');
             if ($qs) {
+                // parse_str() strips leading spaces and ignores names that start with a bracket
                 parse_str($qs, $expandedValue);
-                $varName = substr($name, 0, \strlen(key($expandedValue)));
+
+                if (!$expandedValue) {
+                    $values[] = [$name => $value];
+                    continue;
+                }
+
+                $varName = substr($name, 0, strspn($name, ' ') + \strlen(key($expandedValue)));
 
                 array_walk_recursive(
                     $expandedValue,
@@ -189,9 +203,9 @@ class Form extends Link implements \ArrayAccess
 
             $queryString = http_build_query(array_merge($currentParameters, $this->getValues()), '', '&');
 
-            $pos = strpos($uri, '?');
-            $base = false === $pos ? $uri : substr($uri, 0, $pos);
-            $uri = rtrim($base.'?'.$queryString, '?');
+            $base = substr($uri, 0, strcspn($uri, '?#'));
+            $fragment = strstr($uri, '#') ?: '';
+            $uri = $base.('' !== $queryString ? '?'.$queryString : '').$fragment;
         }
 
         return $uri;
@@ -394,7 +408,7 @@ class Form extends Link implements \ArrayAccess
         $xpath = new \DOMXPath($this->node->ownerDocument);
 
         // add submitted button if it has a valid name
-        if ('form' !== $this->button->nodeName && $this->button->hasAttribute('name') && $this->button->getAttribute('name')) {
+        if ('form' !== $this->button->nodeName && $this->button->hasAttribute('name') && '' !== $this->button->getAttribute('name')) {
             if ('input' == $this->button->nodeName && 'image' == strtolower($this->button->getAttribute('type'))) {
                 $name = $this->button->getAttribute('name');
                 $this->button->setAttribute('value', '0');
@@ -414,16 +428,24 @@ class Form extends Link implements \ArrayAccess
             }
         }
 
+        $root = $this->node;
+        while (null !== $root->parentNode) {
+            $root = $root->parentNode;
+        }
+
         // find form elements corresponding to the current form
-        if ($this->node->hasAttribute('id')) {
+        if (!$root instanceof \DOMDocument) {
+            // the HTML5 form attribute is ignored outside of a document, so the elements of a detached form are its descendants
+            $fieldNodes = $xpath->query('( descendant::input | descendant::button | descendant::textarea | descendant::select )[( not(ancestor::template) or ancestor::turbo-stream )]', $this->node, false);
+        } elseif ($this->node->hasAttribute('id')) {
             // corresponding elements are either descendants or have a matching HTML5 form attribute
             $formId = Crawler::xpathLiteral($this->node->getAttribute('id'));
 
-            $fieldNodes = $xpath->query(\sprintf('( descendant::input[@form=%s] | descendant::button[@form=%1$s] | descendant::textarea[@form=%1$s] | descendant::select[@form=%1$s] | //form[@id=%1$s]//input[not(@form)] | //form[@id=%1$s]//button[not(@form)] | //form[@id=%1$s]//textarea[not(@form)] | //form[@id=%1$s]//select[not(@form)] )[( not(ancestor::template) or ancestor::turbo-stream )]', $formId));
+            $fieldNodes = $xpath->query(\sprintf('( descendant::input[@form=%s] | descendant::button[@form=%1$s] | descendant::textarea[@form=%1$s] | descendant::select[@form=%1$s] | //form[@id=%1$s]//input[not(@form)] | //form[@id=%1$s]//button[not(@form)] | //form[@id=%1$s]//textarea[not(@form)] | //form[@id=%1$s]//select[not(@form)] )[( not(ancestor::template) or ancestor::turbo-stream )]', $formId), null, false);
         } else {
             // do the xpath query with $this->node as the context node, to only find descendant elements
             // however, descendant elements with form attribute are not part of this form
-            $fieldNodes = $xpath->query('( descendant::input[not(@form)] | descendant::button[not(@form)] | descendant::textarea[not(@form)] | descendant::select[not(@form)] )[( not(ancestor::template) or ancestor::turbo-stream )]', $this->node);
+            $fieldNodes = $xpath->query('( descendant::input[not(@form)] | descendant::button[not(@form)] | descendant::textarea[not(@form)] | descendant::select[not(@form)] )[( not(ancestor::template) or ancestor::turbo-stream )]', $this->node, false);
         }
 
         foreach ($fieldNodes as $node) {
@@ -437,7 +459,7 @@ class Form extends Link implements \ArrayAccess
 
     private function addField(\DOMElement $node): void
     {
-        if (!$node->hasAttribute('name') || !$node->getAttribute('name')) {
+        if (!$node->hasAttribute('name') || '' === $node->getAttribute('name')) {
             return;
         }
 
@@ -454,7 +476,7 @@ class Form extends Link implements \ArrayAccess
             }
         } elseif ('input' == $nodeName && 'file' == strtolower($node->getAttribute('type'))) {
             $this->set(new Field\FileFormField($node));
-        } elseif ('input' == $nodeName && !\in_array(strtolower($node->getAttribute('type')), ['submit', 'button', 'image'], true)) {
+        } elseif ('input' == $nodeName && !\in_array(strtolower($node->getAttribute('type')), ['submit', 'button', 'image', 'reset'], true)) {
             $this->set(new Field\InputFormField($node));
         } elseif ('textarea' == $nodeName) {
             $this->set(new Field\TextareaFormField($node));

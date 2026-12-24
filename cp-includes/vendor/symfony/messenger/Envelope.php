@@ -126,4 +126,39 @@ final class Envelope
     {
         return $this->message;
     }
+
+    public function __wakeup(): void
+    {
+        if (!isset($this->message)) {
+            throw new \BadMethodCallException('Cannot unserialize '.__CLASS__);
+        }
+
+        // serialize() binds nothing of an envelope by reference, and a reference would let the clones of another envelope change this one
+        $properties = get_mangled_object_vars($this);
+
+        foreach (array_keys($properties) as $name) {
+            if (\ReflectionReference::fromArrayElement($properties, $name)) {
+                throw new \BadMethodCallException('Cannot unserialize '.__CLASS__);
+            }
+        }
+
+        foreach ($this->stamps as $class => $stamps) {
+            if (!\is_array($stamps) || !$stamps || \ReflectionReference::fromArrayElement($this->stamps, $class)) {
+                throw new \BadMethodCallException('Cannot unserialize '.__CLASS__);
+            }
+
+            foreach ($stamps as $i => $stamp) {
+                if ($stamp instanceof \__PHP_Incomplete_Class) {
+                    // the class of the stamp is missing, or unserialize() was not allowed to load it
+                    $stampClass = ((array) $stamp)['__PHP_Incomplete_Class_Name'] ?? null;
+                } else {
+                    $stampClass = $stamp instanceof StampInterface ? $stamp::class : null;
+                }
+
+                if ($class !== $stampClass || \ReflectionReference::fromArrayElement($stamps, $i)) {
+                    throw new \BadMethodCallException('Cannot unserialize '.__CLASS__);
+                }
+            }
+        }
+    }
 }

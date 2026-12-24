@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Core\EventListener\InterfaceLocaleListener;
 use App\Core\EventListener\LocaleListener;
+use App\Core\Localization\Service\UserLocaleResolver;
+use App\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
 use App\Core\Localization\LocaleProvider;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -20,6 +24,8 @@ final class AACPLocaleController extends AbstractController
     public function __construct(
         private readonly LocaleProvider $localeProvider,
         private readonly LocaleListener $localeListener,
+        private readonly UserLocaleResolver $userLocale,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -27,18 +33,21 @@ final class AACPLocaleController extends AbstractController
         '/aacp/locale/{locale}',
         name: 'aacp_locale_switch',
         methods: ['GET'],
-        requirements: ['locale' => '%cpalius.locales_pattern%'],
+        requirements: ['locale' => '[a-z]{2,5}'],
     )]
     public function switch(string $locale, Request $request): RedirectResponse
     {
         $response = $this->buildRedirect($request);
 
-        if ($this->localeProvider->isSupported($locale)) {
-            $response->headers->setCookie($this->localeListener->buildCookie($locale, $request));
+        if ($this->localeProvider->isInterfaceSupported($locale)) {
+            $response->headers->setCookie(
+                $this->localeListener->buildCookie($locale, $request, InterfaceLocaleListener::COOKIE_NAME),
+            );
 
-            // Sync session locale with cookie when a session already exists.
-            if ($request->hasPreviousSession()) {
-                $request->getSession()->set(LocaleListener::SESSION_KEY, $locale);
+            $user = $this->getUser();
+            if ($user instanceof User) {
+                $this->userLocale->remember($user, $locale);
+                $this->entityManager->flush();
             }
         }
 

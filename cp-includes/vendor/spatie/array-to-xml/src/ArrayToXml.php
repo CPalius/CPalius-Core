@@ -92,9 +92,17 @@ class ArrayToXml
 
     public function toXml($options = 0): string
     {
-        return $this->addXmlDeclaration
-            ? $this->document->saveXML(options: $options)
-            : $this->document->saveXML($this->document->documentElement, $options);
+        if ($this->addXmlDeclaration) {
+            return $this->document->saveXML(options: $options);
+        }
+
+        $xml = '';
+
+        foreach ($this->document->childNodes as $node) {
+            $xml .= $this->document->saveXML($node, $options);
+        }
+
+        return $xml;
     }
 
     public function toDom(): DOMDocument
@@ -169,24 +177,48 @@ class ArrayToXml
         }
 
         foreach ($value as $key => $data) {
+            if ($data instanceof Closure) {
+                $data = $data();
+            }
+
             if (! $sequential) {
                 if (($key === '_attributes') || ($key === '@attributes')) {
                     $this->addAttributes($element, $data);
-                } elseif ((($key === '_value') || ($key === '@value')) && is_scalar($data)) {
-                    $element->nodeValue = htmlspecialchars($data);
+                } elseif ((($key === '_value') || ($key === '@value')) && (is_scalar($data) || is_null($data))) {
+                    $this->addNodeTypeAttribute($element, $data);
+
+                    $comments = [];
+
+                    foreach (iterator_to_array($element->childNodes) as $child) {
+                        if ($child->nodeType === XML_COMMENT_NODE) {
+                            $comments[] = $element->removeChild($child);
+                        }
+                    }
+
+                    $element->nodeValue = $this->removeControlCharacters(htmlspecialchars($this->convertNodeValue($element, $data) ?? ''));
+
+                    $firstChild = $element->firstChild;
+
+                    foreach ($comments as $comment) {
+                        $element->insertBefore($comment, $firstChild);
+                    }
                 } elseif ((($key === '_cdata') || ($key === '@cdata')) && is_scalar($data)) {
-                    $element->appendChild($this->document->createCDATASection($data));
+                    $element->appendChild($this->document->createCDATASection($this->removeControlCharacters((string) $data)));
                 } elseif ((($key === '_mixed') || ($key === '@mixed')) && is_scalar($data)) {
                     $fragment = $this->document->createDocumentFragment();
                     $fragment->appendXML($data);
                     $element->appendChild($fragment);
+                } elseif (is_null($data) && in_array($key, ['_cdata', '@cdata', '_mixed', '@mixed'], true)) {
+                    if ($element->childNodes->length === 0) {
+                        $element->appendChild($this->document->createTextNode(''));
+                    }
                 } elseif ($key === '__numeric') {
                     $this->addNumericNode($element, $data);
                 } elseif (str_starts_with($key, '__custom:')) {
                     $this->addNode($element, str_replace('\:', ':', preg_split('/(?<!\\\):/', $key)[1]), $data);
                 } elseif (str_starts_with($key, '_comment') || str_starts_with($key, '@comment')) {
                     if ($data !== null && $data !== '') {
-                        $element->appendChild(new \DOMComment($data));
+                        $element->appendChild(new \DOMComment($this->sanitizeComment((string) $data)));
                     }
                 } else {
                     $this->addNode($element, $key, $data);
@@ -194,7 +226,7 @@ class ArrayToXml
             } elseif (is_array($data)) {
                 $this->addCollectionNode($element, $data);
             } else {
-                $this->addSequentialNode($element, $data);
+                $this->addSequentialNode($element, $this->convertNodeValue($element, $data));
             }
         }
     }
@@ -248,6 +280,10 @@ class ArrayToXml
         if ($element->childNodes->length === 0 && $element->attributes->length === 0) {
             $this->convertElement($element, $value);
 
+            if ($element->childNodes->length === 0 && $element->attributes->length === 0) {
+                $element->appendChild($this->document->createTextNode(''));
+            }
+
             return;
         }
 
@@ -258,14 +294,21 @@ class ArrayToXml
 
     protected function addSequentialNode(DOMElement $element, mixed $value): void
     {
-        if (empty($element->nodeValue) && ! is_numeric($element->nodeValue)) {
-            $element->nodeValue = htmlspecialchars($value);
+        if ($element->childNodes->length === 0 && $element->attributes->length === 0) {
+            $element->nodeValue = $this->removeControlCharacters(htmlspecialchars($value ?? ''));
+
+            if ($element->childNodes->length === 0) {
+                $element->appendChild($this->document->createTextNode(''));
+            }
+
+            $this->addNodeTypeAttribute($element, $value);
 
             return;
         }
 
         $child = $this->document->createElement($element->tagName);
-        $child->nodeValue = htmlspecialchars($value);
+        $child->nodeValue = $this->removeControlCharacters(htmlspecialchars($value ?? ''));
+        $this->addNodeTypeAttribute($child, $value);
         $element->parentNode->appendChild($child);
     }
 
@@ -289,7 +332,7 @@ class ArrayToXml
     protected function addAttributes(DOMElement $element, array $data): void
     {
         foreach ($data as $attrKey => $attrVal) {
-            $element->setAttribute($attrKey, $attrVal ?? '');
+            $element->setAttribute($attrKey, $this->removeControlCharacters($attrVal ?? ''));
         }
     }
 
@@ -316,8 +359,17 @@ class ArrayToXml
         return $element;
     }
 
+    protected function sanitizeComment(string $comment): string
+    {
+        // XML does not allow "--" inside a comment, or a comment that ends with "-".
+        $comment = preg_replace('/-(?=-)/', '- ', $this->removeControlCharacters($comment));
+
+        return str_ends_with($comment, '-') ? $comment.' ' : $comment;
+    }
+
     protected function removeControlCharacters(string $value): string
     {
-        return preg_replace('/[\x00-\x09\x0B\x0C\x0E-\x1F\x7F]/', '', $value);
+        // "\xEF\xBF\xBE" and "\xEF\xBF\xBF" are U+FFFE and U+FFFF, which XML does not allow either.
+        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|\xEF\xBF[\xBE\xBF]/', '', $value);
     }
 }

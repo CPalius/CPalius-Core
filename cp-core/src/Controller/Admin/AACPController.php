@@ -553,7 +553,7 @@ final class AACPController
         // answer (health checks, disk, PHP and database facts) cost ~580 ms to build — measured by
         // cp:perf:routes. It changes on a timescale of minutes, so one shared copy a few seconds old
         // serves them all, and only one of them pays to rebuild it.
-        $json = $this->appCache->get('aacp_system_metrics_'.$request->getLocale(), function (ItemInterface $item): string {
+        $json = $this->appCache->get('aacp_system_metrics_'.$this->translator->getLocale(), function (ItemInterface $item): string {
             $item->expiresAfter(10);
 
             $health = $this->buildHealthReport();

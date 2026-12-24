@@ -40,6 +40,22 @@ final class ModuleTranslationContract
         return [];
     }
 
+    /**
+     * Themes and add-ons may name their domain freely, but must ship it in English.
+     *
+     * @return list<string>
+     */
+    public static function extensionProblems(string $extensionDir): array
+    {
+        foreach (glob(rtrim($extensionDir, '/\\').'/Resources/translations/*.en.yaml') ?: [] as $file) {
+            if (trim((string) file_get_contents($file)) !== '') {
+                return [];
+            }
+        }
+
+        return ['Missing required English catalogue: Resources/translations/<domain>.en.yaml'];
+    }
+
     public static function installerPath(string $moduleDir): string
     {
         return rtrim($moduleDir, '/\\').'/Install/ModuleInstaller.php';

@@ -3,9 +3,12 @@
 namespace PHPStan\Rules\PHPUnit;
 
 use PhpParser\Node;
+use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
+use PHPStan\BetterReflection\Reflection\ReflectionMethod;
 use PHPStan\Node\Expr\TypeExpr;
-use PHPStan\Rules\Rule;
+use PHPStan\Reflection\ClassReflection;
+use PHPStan\Rules\MultipleNodeTypesRule;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use function array_slice;
@@ -14,9 +17,9 @@ use function max;
 use const PHP_INT_MAX;
 
 /**
- * @implements Rule<Node>
+ * @implements MultipleNodeTypesRule<Node>
  */
-class DataProviderDataRule implements Rule
+class DataProviderDataRule implements MultipleNodeTypesRule
 {
 
 	private TestMethodsHelper $testMethodsHelper;
@@ -36,6 +39,11 @@ class DataProviderDataRule implements Rule
 		$this->PHPUnitVersion = $PHPUnitVersion;
 	}
 
+	public function getNodeTypes(): array
+	{
+		return [Node\Stmt\Return_::class, Node\Expr\Yield_::class, Node\Expr\YieldFrom::class];
+	}
+
 	public function getNodeType(): string
 	{
 		return Node::class;
@@ -51,57 +59,76 @@ class DataProviderDataRule implements Rule
 			return [];
 		}
 
-		if ($scope->getFunction() === null) {
+		$classReflection = $scope->getClassReflection();
+		if ($classReflection === null) {
+			return [];
+		}
+
+		$method = $scope->getFunction();
+		if ($method === null) {
+			$testMethodWithProviderClosure = $this->findTestMethodWithDataProviderClosure($node, $scope, $classReflection);
+			if ($testMethodWithProviderClosure === null) {
+				return [];
+			}
+
+			[$testMethod, $validateArgumentCount] = $testMethodWithProviderClosure;
+			$this->checkDataProviderData(
+				$node,
+				$scope,
+				$classReflection,
+				[[$testMethod, !$validateArgumentCount && !$testMethod->isVariadic()]],
+			);
+
 			return [];
 		}
 		if ($scope->isInAnonymousFunction()) {
 			return [];
 		}
 
-		$classReflection = $scope->getClassReflection();
-		if ($classReflection === null) {
-			return [];
-		}
-
-		$testsWithProvider = [];
-		$method = $scope->getFunction();
+		$testWithProviderMethods = [];
 		$testMethods = $this->testMethodsHelper->getTestMethods($classReflection, $scope);
 		foreach ($testMethods as $testMethod) {
 			foreach ($this->dataProviderHelper->getDataProviderMethods($scope, $testMethod, $classReflection) as [, $providerMethodName]) {
 				if ($providerMethodName === $method->getName()) {
-					$testsWithProvider[] = $testMethod;
+					$testWithProviderMethods[] = $testMethod;
 					continue 2;
 				}
 			}
 		}
 
-		if (count($testsWithProvider) === 0) {
+		if (count($testWithProviderMethods) === 0) {
 			return [];
 		}
 
+		$maxNumberOfParameters = $this->getMaxNumberOfParameters($testWithProviderMethods);
+
+		$testMethodsToCheck = [];
+		foreach ($testWithProviderMethods as $testWithProviderMethod) {
+			$testMethodsToCheck[] = [
+				$testWithProviderMethod,
+				!$testWithProviderMethod->isVariadic()
+				&& $testWithProviderMethod->getNumberOfParameters() !== $maxNumberOfParameters,
+			];
+		}
+
+		$this->checkDataProviderData($node, $scope, $classReflection, $testMethodsToCheck);
+
+		return [];
+	}
+
+	/**
+	 * @param Node\Stmt\Return_|Node\Expr\Yield_|Node\Expr\YieldFrom $node
+	 * @param Scope&NodeCallbackInvoker $scope
+	 * @param list<array{ReflectionMethod, bool}> $testMethods test methods with a flag whether to trim arguments to the number of parameters
+	 */
+	private function checkDataProviderData(Node $node, Scope $scope, ClassReflection $classReflection, array $testMethods): void
+	{
 		$arraysTypes = $this->buildArrayTypesFromNode($node, $scope);
 		if ($arraysTypes === []) {
-			return [];
+			return;
 		}
 
-		$maxNumberOfParameters = null;
-		foreach ($testsWithProvider as $testMethod) {
-			$num = $testMethod->getNumberOfParameters();
-			if ($testMethod->isVariadic()) {
-				$num = PHP_INT_MAX;
-			}
-			if ($maxNumberOfParameters === null) {
-				$maxNumberOfParameters = $num;
-				continue;
-			}
-
-			$maxNumberOfParameters = max($maxNumberOfParameters, $num);
-			if ($num === PHP_INT_MAX) {
-				break;
-			}
-		}
-
-		foreach ($testsWithProvider as $testMethod) {
+		foreach ($testMethods as [$testMethod, $trimArgs]) {
 			$numberOfParameters = $testMethod->getNumberOfParameters();
 
 			foreach ($arraysTypes as [$startLine, $arraysType]) {
@@ -110,10 +137,7 @@ class DataProviderDataRule implements Rule
 					continue;
 				}
 
-				if (
-					!$testMethod->isVariadic()
-					&& $numberOfParameters !== $maxNumberOfParameters
-				) {
+				if ($trimArgs) {
 					$args = array_slice($args, 0, $numberOfParameters);
 				}
 
@@ -125,8 +149,73 @@ class DataProviderDataRule implements Rule
 				));
 			}
 		}
+	}
 
-		return [];
+	/**
+	 * Finds the test method whose #[DataProviderClosure] attribute contains the closure
+	 * the given node is directly declared in.
+	 *
+	 * @return array{ReflectionMethod, bool}|null test method and whether the argument count should be validated
+	 */
+	private function findTestMethodWithDataProviderClosure(Node $node, Scope $scope, ClassReflection $classReflection): ?array
+	{
+		if (!$scope->isInAnonymousFunction()) {
+			return null;
+		}
+
+		// test methods declared in traits are not considered by TestMethodsHelper.
+		// line numbers of a trait would also be compared with closures of the using class file.
+		if ($scope->isInTrait()) {
+			return null;
+		}
+
+		// skip closures nested within the data provider closure
+		$parentScope = $scope->getParentScope();
+		if ($parentScope === null || $parentScope->isInAnonymousFunction()) {
+			return null;
+		}
+
+		$nodeStartPos = $node->getStartFilePos();
+		$testMethods = $this->testMethodsHelper->getTestMethods($classReflection, $scope);
+		foreach ($testMethods as $testMethod) {
+			foreach ($this->dataProviderHelper->getDataProviderClosures($testMethod) as [$closure, $validateArgumentCount]) {
+				if (
+					$nodeStartPos < $closure->getStartFilePos()
+					|| $nodeStartPos > $closure->getEndFilePos()
+				) {
+					continue;
+				}
+
+				return [
+					$testMethod,
+					$validateArgumentCount === null || !$scope->getType($validateArgumentCount)->isFalse()->yes(),
+				];
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * @param non-empty-array<ReflectionMethod> $testMethods
+	 */
+	private function getMaxNumberOfParameters(array $testMethods): int
+	{
+		$maxNumberOfParameters = null;
+		foreach ($testMethods as $testMethod) {
+			$num = $testMethod->getNumberOfParameters();
+			if ($testMethod->isVariadic()) {
+				return PHP_INT_MAX;
+			}
+			if ($maxNumberOfParameters === null) {
+				$maxNumberOfParameters = $num;
+				continue;
+			}
+
+			$maxNumberOfParameters = max($maxNumberOfParameters, $num);
+		}
+
+		return $maxNumberOfParameters;
 	}
 
 	/**

@@ -118,6 +118,31 @@ final class LanguageManagementTest extends IntegrationTestCase
         };
     }
 
+    public function testAClosedContentLanguageStaysInTheInterfaceAndTheLastOneCannotBeRemoved(): void
+    {
+        $en = $this->locale('en', true);
+        $tr = $this->locale('tr', active: false);
+        $controller = $this->controller(null);
+        $provider = $this->container()->get(LocaleProvider::class);
+
+        self::assertSame(['en'], $provider->getCodes());
+        self::assertEqualsCanonicalizing(['en', 'tr'], $provider->getInterfaceCodes());
+
+        $controller->toggleInterface((int) $en->getId(), $this->formRequest());
+        self::assertFalse($en->isInterface());
+
+        $controller->toggleInterface((int) $tr->getId(), $this->formRequest());
+        self::assertTrue($tr->isInterface(), 'the last interface language stays on');
+    }
+
+    private function formRequest(): Request
+    {
+        /** @var CsrfTokenManagerInterface $csrf */
+        $csrf = $this->container()->get('security.csrf.token_manager');
+
+        return new Request(request: ['_token' => $csrf->getToken(AACPLanguageController::CSRF)->getValue()]);
+    }
+
     public function testCompletenessAndMissingIgnoreStringsTheSourceLeavesEmpty(): void
     {
         $this->locale('tr', true);

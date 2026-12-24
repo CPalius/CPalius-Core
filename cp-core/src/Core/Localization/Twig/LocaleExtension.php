@@ -20,6 +20,8 @@ final class LocaleExtension extends AbstractExtension
     {
         return [
             new TwigFunction('cp_locales', [LocaleRuntime::class, 'locales']),
+            new TwigFunction('cp_ui_locales', [LocaleRuntime::class, 'interfaceLocales']),
+            new TwigFunction('cp_ui_locale', [LocaleRuntime::class, 'interfaceLocale']),
             new TwigFunction('cp_locale', [LocaleRuntime::class, 'currentLocale']),
             new TwigFunction('cp_locale_url', [LocaleRuntime::class, 'urlFor']),
             new TwigFunction('cp_locale_links', [LocaleRuntime::class, 'links']),

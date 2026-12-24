@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 3.9.0
+
+- Fix a Twig syntax error when a static HTML-syntax attribute value ends with a backslash or holds `\'`, as in `title="a\"`
+
+## 3.8
+
+- Keep `MergeableInterface` values passed to a component as objects, so `attributes.defaults()` merges them
+
+## 3.7.0
+
+- Fix the pre-lexer only recognizing one spelling of `{% block %}`, `{% endblock %}` and `{% embed %}` inside a component (whitespace control, extra or missing spaces, named `{% endblock name %}`)
+- Add `<twig:Alert :message />` as a shorthand for `:message="message"` when the prop name matches the variable name
+
+## 3.6.0
+
+- Fix the pre-lexer mistaking a `<twig:` written inside a `{% %}` tag for a component (for example in the `## ...` documentation of a prop, in a `#` inline comment or in a string)
+
+## 3.5.0
+
+- Render component attributes through twig/html-extra's `html_attr()`, so a component and a plain Twig template render attributes identically.
+  It **may break your tests** if you assert on the rendered HTML of a component's attributes, since boolean, `null`, `aria-*` and non-scalar values now render differently. Re-generate those assertions after upgrading.
+    - `null` now omits the attribute instead of throwing
+    - `true` renders as `name=""`; for `data-*` and `aria-*` attributes it renders `name="true"`
+    - `false` omits the attribute, except `aria-*` which now renders `name="false"` instead of being dropped
+    - Arrays, iterables and `BackedEnum` values are now supported
+    - `attributes.render()` follows the same rules and returns `null` for an omitted attribute instead of throwing on a non-string value
+    - Requires `twig/html-extra` `^3.29` and `twig/twig` `^3.24`
+- Add support for `MergeableInterface` from `twig/html-extra` in `ComponentAttributes#defaults()`
+- Add support for dynamic component names in the HTML syntax using `<twig:component is="myComponent" ...`
+- Capture `## <description>` documentation comments written above props inside `{% props %}` (Twig 3.29+), exposed per prop via `PropsNode::getPropDocumentation()`
+- Fix `{% props %}` treating a prop explicitly passed as `null` as missing: a required prop no longer throws, and a prop declaring a default value now keeps the `null` it was given
+- Fix the pre-lexer treating a `{#` inside a `{{ ... }}` expression as the start of a Twig comment, which silently stopped every component after it from being rendered
+- Fix HTML/`{% component %}` syntax failing when a prop uses the null-safe operator (`?.`)
+- Add support for Twig 4
+
 ## 3.4.0
 
 - Add support for dynamic component names in the `{% component %}` tag using a

@@ -651,7 +651,7 @@ class Form implements \IteratorAggregate, FormInterface, ClearableErrorsInterfac
             return true;
         }
 
-        return 0 === \count($this->getErrors(true));
+        return self::class === static::class ? !$this->hasErrors() : 0 === \count($this->getErrors(true));
     }
 
     /**
@@ -793,6 +793,25 @@ class Form implements \IteratorAggregate, FormInterface, ClearableErrorsInterfac
         return $this;
     }
 
+    /**
+     * Adds back a submitted child that was removed from this form, under another name and property path.
+     *
+     * @internal
+     */
+    public function addRenamed(self $child, string $name, PropertyPathInterface $propertyPath): static
+    {
+        if ($this->submitted) {
+            throw new AlreadySubmittedException('You cannot add children to a submitted form.');
+        }
+
+        $child->name = $name;
+        $child->propertyPath = $propertyPath;
+        $child->parent = $this;
+        $this->children[$name] = $child;
+
+        return $this;
+    }
+
     public function has(string $name): bool
     {
         return isset($this->children[$name]);
@@ -900,6 +919,25 @@ class Form implements \IteratorAggregate, FormInterface, ClearableErrorsInterfac
         $type->finishView($view, $this, $options);
 
         return $view;
+    }
+
+    private function hasErrors(): bool
+    {
+        if ($this->errors) {
+            return true;
+        }
+
+        foreach ($this->children as $child) {
+            if (self::class === $child::class) {
+                if ((!$child->submitted || !$child->isDisabled()) && $child->hasErrors()) {
+                    return true;
+                }
+            } elseif ((!$child->isSubmitted() || !$child->isValid()) && 0 !== \count($child->getErrors(true))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

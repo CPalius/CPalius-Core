@@ -61,6 +61,17 @@ final class ThemePackageContract
     }
 
     /**
+     * What a new package must satisfy on top of problems(). Kept out of activation so an installed theme
+     * without a catalogue stays selectable.
+     *
+     * @return list<string>
+     */
+    public static function packageProblems(string $themeDir): array
+    {
+        return array_merge(self::problems($themeDir), \App\Core\Module\ModuleTranslationContract::extensionProblems($themeDir));
+    }
+
+    /**
      * @return list<string>
      */
     public static function zipEntryProblems(string $entryName): array

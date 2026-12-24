@@ -16,6 +16,8 @@ use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Translation\LocaleAwareInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Extension\RuntimeExtensionInterface;
 
 /**
@@ -34,6 +36,7 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
         private readonly LocaleProvider $localeProvider,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly ModuleContributionCatalog $contributions,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -44,7 +47,7 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
     {
         $locale = $this->resolveLocale($locale);
 
-        return $this->cacheApp->get(
+        $tree = $this->cacheApp->get(
             self::cacheKey($identifier, $locale),
             function (ItemInterface $item) use ($identifier, $locale): array {
                 $item->expiresAfter(self::CACHE_TTL_SECONDS);
@@ -85,11 +88,33 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
                 return $this->buildTree($childrenByParentId, $nodesById, $allItems, $locale, null);
             },
         );
+
+        // Not LocaleAwareInterface: that alias is the LocaleSwitcher, which never sees the reader's language.
+        return $this->translator instanceof LocaleAwareInterface ? self::relabel($tree, $this->translator->getLocale()) : self::relabel($tree, $locale);
+    }
+
+    /**
+     * Links belong to the content language, words to the reader's: take the label of the same item in
+     * the interface language when it has one. Done after the cache, which every reader shares.
+     *
+     * @param list<array<string, mixed>> $tree
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function relabel(array $tree, string $ui): array
+    {
+        foreach ($tree as &$entry) {
+            $entry['label'] = $entry['labels'][$ui] ?? $entry['label'];
+            $entry['children'] = self::relabel($entry['children'], $ui);
+            unset($entry['labels']);
+        }
+
+        return $tree;
     }
 
     public static function cacheKey(string $identifier, string $locale): string
     {
-        return sprintf('cp_menu.v2.%s.%s', $identifier, $locale);
+        return sprintf('cp_menu.v3.%s.%s', $identifier, $locale);
     }
 
     private function resolveLocale(?string $locale): string
@@ -161,6 +186,7 @@ final class FrontMenuRuntime implements RuntimeExtensionInterface
 
             $tree[] = [
                 'label' => $item->getLabel(),
+                'labels' => array_map(static fn (MenuItem $sibling): string => $sibling->getLabel(), $this->translationSiblings($item, $allItems)),
                 'url' => $url,
                 'openInNewTab' => $item->isOpenInNewTab(),
                 'rel' => $item->getRel(),

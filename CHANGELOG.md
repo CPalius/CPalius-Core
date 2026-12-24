@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.7.5 - 2026-12-24
+
+Interface and content languages separated; extensions carry their own translations; the core installs without any module; dependency security updates.
+
 ## 2.7.4 - 2026-12-23
 
 Security vulnerabilities closed.

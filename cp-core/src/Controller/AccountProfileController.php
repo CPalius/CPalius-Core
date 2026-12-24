@@ -156,7 +156,7 @@ final class AccountProfileController extends AbstractController
     {
         $choices = [];
 
-        foreach ($this->localeProvider->getLocales() as $locale) {
+        foreach ($this->localeProvider->getInterfaceLocales() as $locale) {
             $choices[$locale->nativeName !== '' ? $locale->nativeName : $locale->name] = $locale->code;
         }
 

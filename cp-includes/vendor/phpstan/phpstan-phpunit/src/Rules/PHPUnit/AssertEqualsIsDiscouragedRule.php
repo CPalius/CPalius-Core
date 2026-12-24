@@ -30,10 +30,10 @@ class AssertEqualsIsDiscouragedRule implements Rule
 		if (!$node instanceof Node\Expr\MethodCall && ! $node instanceof Node\Expr\StaticCall) {
 			return [];
 		}
-		if (count($node->getArgs()) < 2) {
+		if ($node->isPartialFunctionApplication()) {
 			return [];
 		}
-		if ($node->isFirstClassCallable()) {
+		if (count($node->getArgs()) < 2) {
 			return [];
 		}
 
@@ -73,6 +73,10 @@ class AssertEqualsIsDiscouragedRule implements Rule
 					),
 				)->identifier('phpunit.assertEquals')
 					->fixNode($node, static function (CallLike $node) use ($correctName) {
+						if (AssertRuleHelper::hasNamedOrUnpackedArguments($node)) {
+							return $node;
+						}
+
 						$node->name = new Node\Identifier($correctName);
 
 						return $node;

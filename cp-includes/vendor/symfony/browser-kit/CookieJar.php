@@ -24,7 +24,7 @@ class CookieJar
 
     public function set(Cookie $cookie): void
     {
-        $this->cookieJar[$cookie->getDomain()][$cookie->getPath()][$cookie->getName()] = $cookie;
+        $this->cookieJar[self::normalizeDomain($cookie->getDomain())][$cookie->getPath()][$cookie->getName()] = $cookie;
     }
 
     /**
@@ -41,6 +41,10 @@ class CookieJar
     {
         $this->flushExpiredCookies();
 
+        if (null !== $domain) {
+            $domain = self::normalizeDomain($domain);
+        }
+
         $match = null;
 
         foreach ($this->cookieJar as $cookieDomain => $pathCookies) {
@@ -52,7 +56,7 @@ class CookieJar
             }
 
             foreach ($pathCookies as $cookiePath => $namedCookies) {
-                if (!str_starts_with($path, $cookiePath) || !isset($namedCookies[$name])) {
+                if (!self::pathMatches($cookiePath, $path) || !isset($namedCookies[$name])) {
                     continue;
                 }
                 if (null === $match || self::isMoreSpecific($namedCookies[$name], $match)) {
@@ -80,7 +84,7 @@ class CookieJar
             // this should never happen but it allows for a better BC
             $domains = array_keys($this->cookieJar);
         } else {
-            $domains = [$domain];
+            $domains = [self::normalizeDomain($domain)];
         }
 
         foreach ($domains as $domain) {
@@ -169,6 +173,9 @@ class CookieJar
         $this->flushExpiredCookies();
 
         $parts = array_replace(['path' => '/'], parse_url($uri));
+        if (isset($parts['host'])) {
+            $parts['host'] = self::normalizeDomain($parts['host']);
+        }
         $cookies = [];
         foreach ($this->cookieJar as $domain => $pathCookies) {
             if ($domain) {
@@ -179,7 +186,7 @@ class CookieJar
             }
 
             foreach ($pathCookies as $path => $namedCookies) {
-                if (!str_starts_with($parts['path'], $path)) {
+                if (!self::pathMatches($path, $parts['path'])) {
                     continue;
                 }
 
@@ -234,5 +241,35 @@ class CookieJar
         }
 
         return \strlen(ltrim($cookie->getDomain(), '.')) > \strlen(ltrim($other->getDomain(), '.'));
+    }
+
+    private static function pathMatches(string $cookiePath, string $requestPath): bool
+    {
+        if ($cookiePath === $requestPath) {
+            return true;
+        }
+
+        return str_starts_with($requestPath, $cookiePath) && (str_ends_with($cookiePath, '/') || '/' === $requestPath[\strlen($cookiePath)]);
+    }
+
+    private static function normalizeDomain(string $domain): string
+    {
+        // domain names are case-insensitive (RFC 6265 section 5.2.3)
+        $domain = strtolower($domain);
+
+        if (!str_contains($domain, ':') || str_contains($domain, "\0")) {
+            return $domain;
+        }
+
+        $ip = ltrim($domain, '.');
+        $prefix = substr($domain, 0, \strlen($domain) - \strlen($ip));
+        $bracketed = str_starts_with($ip, '[') && str_ends_with($ip, ']');
+        if (false !== $address = @inet_pton($bracketed ? substr($ip, 1, -1) : $ip)) {
+            if (false !== $address = inet_ntop($address)) {
+                return $prefix.($bracketed ? '['.$address.']' : $address);
+            }
+        }
+
+        return $domain;
     }
 }

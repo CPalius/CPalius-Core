@@ -79,6 +79,11 @@ class NativeRequestHandler implements RequestHandlerInterface
                 // Submit the form, but don't clear the default values
                 $form->submit(null, false);
 
+                // the errors of this empty submission, like a missing CSRF token, would hide the real cause
+                if ($form instanceof ClearableErrorsInterface) {
+                    $form->clearErrors();
+                }
+
                 $messageTemplate = $form->getConfig()->getOption('upload_max_size_message')();
                 $messageParameters = ['{{ max }}' => $this->serverParams->getNormalizedIniPostMaxSize()];
 
@@ -107,7 +112,7 @@ class NativeRequestHandler implements RequestHandlerInterface
             if (\is_array($params) && \is_array($files)) {
                 $data = FormUtil::mergeParamsAndFiles($params, $files);
             } else {
-                $data = $params ?: $files;
+                $data = null === $params || '' === $params || [] === $params ? $files : $params;
             }
         }
 

@@ -15,6 +15,9 @@ final class ExtensionPublisher
     private const EXCLUDED_DIRS = ['Tests', '.git', 'node_modules', '.idea'];
     private const EXCLUDED_FILES = ['.DS_Store', 'Thumbs.db'];
 
+    /** A community author controls how often they release, so their entry must not grow the signed index forever. */
+    private const MAX_VERSIONS = 5;
+
     /**
      * @param string $type "modules", "themes" or "addons"
      *
@@ -107,6 +110,52 @@ final class ExtensionPublisher
     }
 
     /**
+     * Rebuilds a third-party archive with our own exclusion rules and fixed timestamps, so what gets signed is
+     * never the author's bytes. The caller has already run PackageInspector on it.
+     *
+     * @return array{name: string, version: string, file: string, sha256: string, size: int, manifest: array<string, mixed>, screenshot: ?array{path: string, sha256: string}}
+     */
+    public function buildPackageFromArchive(string $type, string $zipPath, string $outputRoot, string $name): array
+    {
+        $zip = new \ZipArchive();
+
+        if (!\in_array($type, ['modules', 'themes'], true) || preg_match('/^[A-Za-z][A-Za-z0-9_-]*$/', $name) !== 1 || $zip->open($zipPath, \ZipArchive::RDONLY) !== true) {
+            throw new \InvalidArgumentException($name.': not a readable module or theme archive.');
+        }
+
+        $work = sys_get_temp_dir().'/cpalius-rebuild-'.bin2hex(random_bytes(8));
+
+        try {
+            $entries = [];
+
+            for ($i = 0; $i < $zip->numFiles; ++$i) {
+                $entry = (string) $zip->getNameIndex($i);
+
+                // macOS adds this folder when it zips; it is not part of the extension.
+                if (str_starts_with($entry, '__MACOSX/')) {
+                    continue;
+                }
+
+                // One top-level folder, named after the extension, and nothing that climbs out of it.
+                if (!str_starts_with($entry, $name.'/') || str_contains($entry, '\\') || \in_array('..', explode('/', $entry), true)) {
+                    throw new \InvalidArgumentException($name.': unexpected archive entry '.$entry);
+                }
+
+                $entries[] = $entry;
+            }
+
+            if ($entries === [] || !mkdir($work, 0700, true) || !$zip->extractTo($work, $entries)) {
+                throw new \InvalidArgumentException($name.': the archive could not be unpacked.');
+            }
+
+            return $this->buildPackage($type, $work.'/'.$name, $outputRoot);
+        } finally {
+            $zip->close();
+            (new \Symfony\Component\Filesystem\Filesystem())->remove($work);
+        }
+    }
+
+    /**
      * Copies screenshot.(png|jpg|webp) from the source folder to the server layout under a hashed name,
      * so a changed image is fetched again while an unchanged one is cached forever.
      *
@@ -148,7 +197,42 @@ final class ExtensionPublisher
         $name = $package['name'];
         $manifest = $package['manifest'];
 
-        $entry = $index[$type][$name] ?? ['versions' => []];
+        $entry = $index[$type][$name] ?? null;
+        $community = ($meta['source'] ?? '') === 'community';
+        $publisherId = $community ? mb_substr(trim((string) ($meta['publisher'] ?? '')), 0, 64) : '';
+
+        // Name ownership: whoever first signed a name keeps it. An entry without "source" is the project's own.
+        if ($community && $publisherId === '') {
+            throw new \InvalidArgumentException($name.': a community listing needs a publisher id.');
+        }
+        if ($entry !== null && ($entry['source'] ?? 'official') !== 'community' && $community) {
+            throw new \InvalidArgumentException($name.': this name belongs to the project.');
+        }
+        if ($entry !== null && ($entry['source'] ?? 'official') === 'community') {
+            if (!$community) {
+                throw new \InvalidArgumentException($name.': is a community listing; an update must name its source and publisher.');
+            }
+            if (($entry['publisher'] ?? '') !== $publisherId) {
+                throw new \InvalidArgumentException($name.': belongs to another author.');
+            }
+        }
+
+        $entry ??= ['versions' => []];
+
+        if ($community) {
+            $entry['source'] = 'community';
+            $entry['publisher'] = $publisherId;
+            $entry['author'] = mb_substr(trim(strip_tags((string) ($meta['author'] ?? ''))), 0, 100);
+            foreach (['author_url', 'listing_url'] as $key) {
+                $url = (string) ($meta[$key] ?? '');
+                $entry[$key] = preg_match('~^https://[^\s"<>]+$~i', $url) === 1 ? $url : '';
+            }
+        }
+
+        if (($meta['withdrawn'] ?? null) === false) {
+            unset($entry['withdrawn']);
+        }
+
         $entry['title'] = (string) ($meta['title'] ?? $manifest['name'] ?? $name);
         $entry['summary'] = (string) ($meta['summary'] ?? $manifest['description'] ?? '');
         $entry['category'] = (string) ($meta['category'] ?? 'tools');
@@ -190,7 +274,29 @@ final class ExtensionPublisher
         usort($versions, 'version_compare');
         $entry['latest'] = (string) end($versions);
 
+        if ($community) {
+            foreach (\array_slice($versions, 0, -self::MAX_VERSIONS) as $old) {
+                unset($entry['versions'][$old]);
+            }
+        }
+
         $index[$type][$name] = $entry;
+        $this->write($indexPath, $index);
+    }
+
+    /**
+     * Marks a listing as taken off sale. The entry stays, so the name keeps its owner and installed sites are told why.
+     */
+    public function withdraw(string $indexPath, string $type, string $name, string $reason): void
+    {
+        $index = is_file($indexPath) ? json_decode((string) file_get_contents($indexPath), true) : null;
+
+        if (!\is_array($index) || !\is_array($index[$type][$name] ?? null)) {
+            throw new \InvalidArgumentException($name.': not in the index.');
+        }
+
+        $index['addons'] = \is_array($index['addons'] ?? null) ? $index['addons'] : [];
+        $index[$type][$name]['withdrawn'] = ['reason' => mb_substr(trim(strip_tags($reason)), 0, 300), 'at' => date('Y-m-d')];
         $this->write($indexPath, $index);
     }
 

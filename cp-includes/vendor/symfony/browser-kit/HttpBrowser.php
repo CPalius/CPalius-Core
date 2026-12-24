@@ -13,6 +13,7 @@ namespace Symfony\Component\BrowserKit;
 
 use Symfony\Component\BrowserKit\Exception\LogicException;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\Part\AbstractPart;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
@@ -50,11 +51,19 @@ class HttpBrowser extends AbstractBrowser
         $headers = $this->getHeaders($request);
         [$body, $extraHeaders] = $this->getBodyAndExtraHeaders($request, $headers);
 
-        $response = $this->client->request($request->getMethod(), $request->getUri(), [
+        $options = [
             'headers' => array_merge($headers, $extraHeaders),
             'body' => $body,
             'max_redirects' => 0,
-        ]);
+        ];
+
+        if ($this->isCrossOriginRedirect()) {
+            // The client drops its default credentials on such redirects when it follows them itself
+            $options['extra']['skip_default_credentials'] = true;
+        }
+
+        // The URLs of links, forms and redirects are not URI templates
+        $response = $this->client->request($request->getMethod(), strtr($request->getUri(), ['{' => '%7B', '}' => '%7D']), $options);
 
         return new Response($response->getContent(false), $response->getStatusCode(), $response->getHeaders(false));
     }
@@ -86,8 +95,12 @@ class HttpBrowser extends AbstractBrowser
 
         if ($uploadedFiles = $this->getUploadedFiles($request->getFiles())) {
             $part = new FormDataPart(array_replace_recursive($fields, $uploadedFiles));
+            $length = 0;
+            foreach ($part->bodyToIterable() as $chunk) {
+                $length += \strlen($chunk);
+            }
 
-            return [$part->bodyToIterable(), $part->getPreparedHeaders()->toArray()];
+            return [$part->bodyToIterable(), [...$part->getPreparedHeaders()->toArray(), 'Content-Length: '.$length]];
         }
 
         if (!$fields) {
@@ -135,15 +148,19 @@ class HttpBrowser extends AbstractBrowser
     }
 
     /**
-     * Recursively go through the list. If the file has a tmp_name, convert it to a DataPart.
+     * Recursively go through the list. If the file is an UploadedFile or has a tmp_name, convert it to a DataPart.
      * Keep the original hierarchy.
      */
     private function getUploadedFiles(array $files): array
     {
         $uploadedFiles = [];
         foreach ($files as $name => $file) {
+            if ($file instanceof UploadedFile) {
+                $uploadedFiles[$name] = '' === $file->getPathname() ? new DataPart('', '') : DataPart::fromPath($file->getPathname(), $file->getClientOriginalName(), $file->getClientMimeType());
+                continue;
+            }
             if (!\is_array($file)) {
-                return $uploadedFiles;
+                continue;
             }
             if (!isset($file['tmp_name'])) {
                 $uploadedFiles[$name] = $this->getUploadedFiles($file);
