@@ -42,6 +42,22 @@ class OidcTokenHandlerFactory implements TokenHandlerFactoryInterface
         $tokenHandlerDefinition->replaceArgument(0, (new ChildDefinition('security.access_token_handler.oidc.signature'))
             ->replaceArgument(0, $config['algorithms']));
 
+        if ($config['encryption']['enabled']) {
+            $algorithmManager = (new ChildDefinition('security.access_token_handler.oidc.encryption'))
+                ->replaceArgument(0, $config['encryption']['algorithms']);
+            $keyset = (new ChildDefinition('security.access_token_handler.oidc.jwkset'))
+                ->replaceArgument(0, $config['encryption']['keyset']);
+
+            $tokenHandlerDefinition->addMethodCall(
+                'enableJweSupport',
+                [
+                    $keyset,
+                    $algorithmManager,
+                    $config['encryption']['enforce'],
+                ]
+            );
+        }
+
         if (isset($config['discovery'])) {
             if (!ContainerBuilder::willBeAvailable('symfony/http-client', HttpClientInterface::class, ['symfony/security-bundle'])) {
                 throw new LogicException('You cannot use the "oidc" token handler with "discovery" since the HttpClient component is not installed. Try running "composer require symfony/http-client".');
@@ -68,22 +84,6 @@ class OidcTokenHandlerFactory implements TokenHandlerFactoryInterface
         $tokenHandlerDefinition->replaceArgument(1, (new ChildDefinition('security.access_token_handler.oidc.jwkset'))
             ->replaceArgument(0, $config['keyset']));
 
-        if ($config['encryption']['enabled']) {
-            $algorithmManager = (new ChildDefinition('security.access_token_handler.oidc.encryption'))
-                ->replaceArgument(0, $config['encryption']['algorithms']);
-            $keyset = (new ChildDefinition('security.access_token_handler.oidc.jwkset'))
-                ->replaceArgument(0, $config['encryption']['keyset']);
-
-            $tokenHandlerDefinition->addMethodCall(
-                'enableJweSupport',
-                [
-                    $keyset,
-                    $algorithmManager,
-                    $config['encryption']['enforce'],
-                ]
-            );
-        }
-
         // Generate command
         if (!class_exists(OidcTokenGenerateCommand::class)) {
             return;
@@ -92,6 +92,7 @@ class OidcTokenHandlerFactory implements TokenHandlerFactoryInterface
         if (!$container->hasDefinition('security.access_token_handler.oidc.command.generate')) {
             $container
                 ->register('security.access_token_handler.oidc.command.generate', OidcTokenGenerateCommand::class)
+                ->setArguments([new Reference('clock')])
                 ->addTag('console.command')
             ;
         }
@@ -162,7 +163,7 @@ class OidcTokenHandlerFactory implements TokenHandlerFactoryInterface
                         ->children()
                             ->arrayNode('base_uri')
                                 ->acceptAndWrap(['string'])
-                                ->info('Base URI of the OIDC server.')
+                                ->info('Base URI of the OIDC server, e.g. "https://example.com/realms/demo/". The discovery path is resolved against it as a relative URL, so it must end with a slash when it has a path.')
                                 ->isRequired()
                                 ->scalarPrototype()->end()
                             ->end()

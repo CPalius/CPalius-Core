@@ -7,7 +7,7 @@
     <ul class="{{ nodes is not empty and nodes[0].canonical.parent is null ? '' : 'ml-sp-md mt-1.5' }} space-y-1.5" data-sortable-list data-parent-id="{{ nodes is not empty ? (nodes[0].canonical.parent.id ?? '') : '' }}">
         {% for node in nodes %}
             {% set item = node.canonical %}
-            {% set uiLocale = app.request.locale %}
+            {% set uiLocale = cp_ui_locale() %}
             {% set displayLabel = item.label %}
             {% if node.byLocale[uiLocale] is defined %}
                 {% set displayLabel = node.byLocale[uiLocale].label %}

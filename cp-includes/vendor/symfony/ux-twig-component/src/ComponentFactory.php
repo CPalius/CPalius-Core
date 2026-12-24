@@ -13,11 +13,20 @@ namespace Symfony\UX\TwigComponent;
 
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\EventDispatcher\CompiledEventDispatcher;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface as IntrospectableEventDispatcherInterface;
+use Symfony\Component\PropertyAccess\Exception\InvalidArgumentException;
+use Symfony\Component\PropertyAccess\Exception\NoSuchPropertyException;
+use Symfony\Component\PropertyAccess\PropertyAccessor;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
+use Symfony\Component\PropertyInfo\Extractor\ReflectionExtractor;
+use Symfony\Component\PropertyInfo\PropertyWriteInfo;
 use Symfony\Contracts\Service\ResetInterface;
+use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\TwigComponent\Event\PostMountEvent;
 use Symfony\UX\TwigComponent\Event\PreMountEvent;
 use Twig\Environment;
+use Twig\Extra\Html\HtmlAttr\MergeableInterface;
 use Twig\Runtime\EscaperRuntime;
 
 /**
@@ -27,12 +36,36 @@ use Twig\Runtime\EscaperRuntime;
  */
 final class ComponentFactory implements ResetInterface
 {
-    private array $mountMethods = [];
+    /** @var array<class-string, array<string, bool>> The parameters of each mount() method, true when the parameter has a default value */
+    private array $mountParameters = [];
+    /** @var array<class-string, list<\ReflectionParameter>> */
+    private array $mountDefaults = [];
     private array $writableProperties = [];
+    private array $liveActionMutators = [];
+    private ?ReflectionExtractor $writeInfoExtractor = null;
+    private ?EscaperRuntime $escaper = null;
+
+    /** @var array<string, ComponentMetadata> */
+    private array $metadata = [];
 
     /**
-     * @param array<string, array>        $config
-     * @param array<class-string, string> $classMap
+     * Set when the dispatcher can be asked whether an event has listeners,
+     * allowing to skip creating and dispatching events nobody listens to.
+     */
+    private readonly ?IntrospectableEventDispatcherInterface $introspectableDispatcher;
+
+    /**
+     * Whether to count the listeners of an event, to find the ones added at runtime.
+     *
+     * Adding listeners to a compiled dispatcher is deprecated since Symfony 8.2, and reading them would thaw it.
+     */
+    private readonly bool $countsRuntimeListeners;
+
+    /**
+     * @param array<string, array>                                                       $config
+     * @param array<class-string, string>                                                $classMap
+     * @param array<class-string, array{0: string|null, 1: array<string, true>, 2: int}> $listenerScopes For the events whose listeners all only act on some components:
+     *                                                                                                   the metadata key and the props of those components, and the number of listeners
      */
     public function __construct(
         private ComponentTemplateFinderInterface $componentTemplateFinder,
@@ -42,13 +75,28 @@ final class ComponentFactory implements ResetInterface
         private array $config,
         private readonly array $classMap,
         private readonly Environment $twig,
+        private readonly array $listenerScopes = [],
     ) {
+        $this->introspectableDispatcher = $eventDispatcher instanceof IntrospectableEventDispatcherInterface ? $eventDispatcher : null;
+        $this->countsRuntimeListeners = !$eventDispatcher instanceof CompiledEventDispatcher;
     }
 
     public function metadataFor(string $name): ComponentMetadata
     {
+        if ($metadata = $this->metadata[$name] ?? null) {
+            return $metadata;
+        }
+
         if ($config = $this->config[$name] ?? null) {
-            return new ComponentMetadata($config);
+            return $this->metadata[$name] = new ComponentMetadata($config);
+        }
+
+        if ($mappedName = $this->classMap[$name] ?? null) {
+            if ($config = $this->config[$mappedName] ?? null) {
+                return $this->metadata[$name] = $this->metadata[$mappedName] ??= new ComponentMetadata($config);
+            }
+
+            throw new \InvalidArgumentException(\sprintf('Unknown component "%s".', $name));
         }
 
         if ($template = $this->componentTemplateFinder->findAnonymousComponentTemplate($name)) {
@@ -57,15 +105,7 @@ final class ComponentFactory implements ResetInterface
                 'template' => $template,
             ];
 
-            return new ComponentMetadata($this->config[$name]);
-        }
-
-        if ($mappedName = $this->classMap[$name] ?? null) {
-            if ($config = $this->config[$mappedName] ?? null) {
-                return new ComponentMetadata($config);
-            }
-
-            throw new \InvalidArgumentException(\sprintf('Unknown component "%s".', $name));
+            return $this->metadata[$name] = new ComponentMetadata($this->config[$name]);
         }
 
         $this->throwUnknownComponentException($name);
@@ -91,23 +131,35 @@ final class ComponentFactory implements ResetInterface
     public function mountFromObject(object $component, array $data, ComponentMetadata $componentMetadata): MountedComponent
     {
         $originalData = $data;
-        $event = $this->preMount($component, $data, $componentMetadata);
-        $data = $event->getData();
+        $dispatchPreMount = $this->hasListenersFor(PreMountEvent::class, $componentMetadata, $data);
+        $dispatchPostMount = $this->hasListenersFor(PostMountEvent::class, $componentMetadata, $data);
 
-        $this->mount($component, $data, $componentMetadata);
+        // Without mount listeners, nothing can change the data of an anonymous component: it has no hooks and no properties
+        if (!$dispatchPreMount && !$dispatchPostMount && $component instanceof AnonymousComponent) {
+            $component->mount($data);
+            $extraMetadata = [];
+        } else {
+            $this->preMount($component, $data, $componentMetadata, $dispatchPreMount);
 
-        if (!$componentMetadata->isAnonymous()) {
-            // set data that wasn't set in mount on the component directly
-            foreach ($data as $property => $value) {
-                if ($this->writableProperties[$componentMetadata->getName()][$property] ??= $this->propertyAccessor->isWritable($component, $property)) {
-                    $this->propertyAccessor->setValue($component, $property, $value);
-                    unset($data[$property]);
+            $this->mount($component, $data, $componentMetadata);
+
+            if (!$componentMetadata->isAnonymous()) {
+                // A decorated or replaced accessor must keep receiving every write
+                $isDefaultAccessor = PropertyAccessor::class === $this->propertyAccessor::class;
+                $isMetadataClass = $component::class === $componentMetadata->get('class');
+                $directWrites = $isDefaultAccessor && $isMetadataClass ? $componentMetadata->getDirectWrites() : [];
+
+                // set data that wasn't set in mount on the component directly
+                foreach ($data as $property => $value) {
+                    if ($this->writableProperties[$componentMetadata->getName()][$property] ??= $this->propertyAccessor->isWritable($component, $property)) {
+                        $this->writeProperty($component, $property, $value, isset($directWrites[$property]), $componentMetadata);
+                        unset($data[$property]);
+                    }
                 }
             }
-        }
 
-        $postMount = $this->postMount($component, $data, $componentMetadata);
-        $data = $postMount->getData();
+            $extraMetadata = $this->postMount($component, $data, $componentMetadata, $dispatchPostMount);
+        }
 
         // create attributes from "attributes" key if exists
         $attributesVar = $componentMetadata->getAttributesVar();
@@ -115,7 +167,7 @@ final class ComponentFactory implements ResetInterface
         unset($data[$attributesVar]);
 
         foreach ($data as $key => $value) {
-            if ($value instanceof \Stringable) {
+            if ($value instanceof \Stringable && !$value instanceof MergeableInterface) {
                 $data[$key] = (string) $value;
             }
         }
@@ -123,9 +175,9 @@ final class ComponentFactory implements ResetInterface
         return new MountedComponent(
             $componentMetadata->getName(),
             $component,
-            new ComponentAttributes([...$attributes, ...$data], $this->twig->getRuntime(EscaperRuntime::class)),
+            new ComponentAttributes([...$attributes, ...$data], $this->escaper ??= $this->twig->getRuntime(EscaperRuntime::class)),
             $originalData,
-            $postMount->getExtraMetadata(),
+            $extraMetadata,
         );
     }
 
@@ -145,6 +197,38 @@ final class ComponentFactory implements ResetInterface
         return $this->components->get($metadata->getName());
     }
 
+    /**
+     * Whether the given event has a listener that may act on the given component.
+     *
+     * @internal
+     *
+     * @param class-string         $eventClass
+     * @param array<string, mixed> $props      The props the component is rendered with
+     */
+    public function hasListenersFor(string $eventClass, string|ComponentMetadata $component, array $props): bool
+    {
+        if (null === $this->introspectableDispatcher) {
+            return true;
+        }
+
+        if ($scope = $this->listenerScopes[$eventClass] ?? null) {
+            [$scopedMetadataKey, $scopedProps, $listenerCount] = $scope;
+            $inScope = $scopedProps && array_intersect_key($props, $scopedProps);
+
+            if (!$inScope && null !== $scopedMetadataKey) {
+                $metadata = $component instanceof ComponentMetadata ? $component : $this->metadataFor($component);
+                $inScope = $metadata->get($scopedMetadataKey, false);
+            }
+
+            if (!$inScope) {
+                // Listeners registered at compile time are out of scope, but those added at runtime may not be.
+                return $this->countsRuntimeListeners && \count($this->introspectableDispatcher->getListeners($eventClass)) > $listenerCount;
+            }
+        }
+
+        return $this->introspectableDispatcher->hasListeners($eventClass);
+    }
+
     private function mount(object $component, array &$data, ComponentMetadata $componentMetadata): void
     {
         if ($component instanceof AnonymousComponent) {
@@ -157,52 +241,79 @@ final class ComponentFactory implements ResetInterface
             return;
         }
 
-        $mount = $this->mountMethods[$component::class] ??= new \ReflectionClass($component)->getMethod('mount');
+        $class = $component::class;
+        if (null === $mountParameters = $this->mountParameters[$class] ?? null) {
+            $described = $class === $componentMetadata->get('class') ? $componentMetadata->getMountParameters() : null;
+            $mountParameters = $this->mountParameters[$class] = $described ?? self::readMountParameters($component);
+        }
 
         $parameters = [];
-        foreach ($mount->getParameters() as $refParameter) {
-            if (\array_key_exists($name = $refParameter->getName(), $data)) {
+        foreach ($mountParameters as $name => $hasDefault) {
+            if (\array_key_exists($name, $data)) {
                 $parameters[] = $data[$name];
                 // remove the data element so it isn't used to set the property directly.
                 unset($data[$name]);
-            } elseif ($refParameter->isDefaultValueAvailable()) {
-                $parameters[] = $refParameter->getDefaultValue();
+            } elseif ($hasDefault) {
+                // kept lazy: a default value built with "new" must not be shared between mounts
+                $refParameters = $this->mountDefaults[$class] ??= new \ReflectionMethod($class, 'mount')->getParameters();
+                $position = \count($parameters);
+                $parameters[] = $refParameters[$position]->getDefaultValue();
             } else {
                 throw new \LogicException(\sprintf('"%s" has a required $%s parameter. Make sure to pass it or give it a default value.', $component::class.'::mount()', $name));
             }
         }
 
-        $mount->invoke($component, ...$parameters);
+        $component->mount(...$parameters);
     }
 
-    private function preMount(object $component, array $data, ComponentMetadata $componentMetadata): PreMountEvent
+    /**
+     * @return array<string, bool>
+     */
+    private static function readMountParameters(object $component): array
     {
-        $event = new PreMountEvent($component, $data, $componentMetadata);
-        $this->eventDispatcher->dispatch($event);
+        $parameters = [];
+        foreach (new \ReflectionMethod($component, 'mount')->getParameters() as $refParameter) {
+            $parameters[$refParameter->getName()] = $refParameter->isDefaultValueAvailable();
+        }
 
-        $data = $event->getData();
+        return $parameters;
+    }
+
+    private function preMount(object $component, array &$data, ComponentMetadata $componentMetadata, bool $dispatch): void
+    {
+        if ($dispatch) {
+            $event = new PreMountEvent($component, $data, $componentMetadata);
+            $this->eventDispatcher->dispatch($event);
+            $data = $event->getData();
+        }
+
         foreach ($componentMetadata->getPreMounts() as $preMount) {
             if (null !== $newData = $component->$preMount($data)) {
-                $event->setData($data = $newData);
+                $data = $newData;
             }
         }
-
-        return $event;
     }
 
-    private function postMount(object $component, array $data, ComponentMetadata $componentMetadata): PostMountEvent
+    /**
+     * @return array The extra metadata collected by the listeners
+     */
+    private function postMount(object $component, array &$data, ComponentMetadata $componentMetadata, bool $dispatch): array
     {
-        $event = new PostMountEvent($component, $data, $componentMetadata);
-        $this->eventDispatcher->dispatch($event);
+        $extraMetadata = [];
+        if ($dispatch) {
+            $event = new PostMountEvent($component, $data, $componentMetadata);
+            $this->eventDispatcher->dispatch($event);
+            $data = $event->getData();
+            $extraMetadata = $event->getExtraMetadata();
+        }
 
-        $data = $event->getData();
         foreach ($componentMetadata->getPostMounts() as $postMount) {
             if (null !== $newData = $component->$postMount($data)) {
-                $event->setData($data = $newData);
+                $data = $newData;
             }
         }
 
-        return $event;
+        return $extraMetadata;
     }
 
     /**
@@ -241,7 +352,75 @@ final class ComponentFactory implements ResetInterface
 
     public function reset(): void
     {
-        $this->mountMethods = [];
+        $this->mountParameters = [];
+        $this->mountDefaults = [];
         $this->writableProperties = [];
+        $this->liveActionMutators = [];
+        $this->metadata = [];
+    }
+
+    private function writeProperty(object $component, string|int $property, mixed $value, bool $direct, ComponentMetadata $componentMetadata): void
+    {
+        if ($direct) {
+            try {
+                $component->$property = $value;
+
+                return;
+            } catch (\TypeError $e) {
+                // For a value of the wrong type, the accessor converts DateTime objects or throws its own exception
+                if (!str_starts_with($e->getMessage(), 'Cannot assign ')) {
+                    throw $e;
+                }
+            }
+        }
+
+        if (\is_string($property) && $componentMetadata->get('live') && $this->isWrittenByLiveAction($component, $property, $value)) {
+            try {
+                new \ReflectionProperty($component, $property)->setValue($component, $value);
+            } catch (\ReflectionException $e) {
+                throw new NoSuchPropertyException(\sprintf('Cannot write property "%s" of "%s": its mutator is a LiveAction.', $property, $component::class), 0, $e);
+            } catch (\TypeError $e) {
+                throw new InvalidArgumentException($e->getMessage(), 0, $e);
+            }
+
+            return;
+        }
+
+        $this->propertyAccessor->setValue($component, $property, $value);
+    }
+
+    /**
+     * Whether the property accessor would call a LiveAction to write the property.
+     *
+     * Called as a mutator, an action would skip the checks of its controller, like #[IsGranted].
+     */
+    private function isWrittenByLiveAction(object $component, string $property, mixed $value): bool
+    {
+        $iterable = is_iterable($value);
+
+        if (null !== $isWritten = $this->liveActionMutators[$component::class][$property][$iterable] ?? null) {
+            return $isWritten;
+        }
+
+        $writeInfo = ($this->writeInfoExtractor ??= new ReflectionExtractor(['set'], null, null, false))->getWriteInfo($component::class, $property, [
+            'enable_getter_setter_extraction' => true,
+            'enable_constructor_extraction' => false,
+            'enable_adder_remover_extraction' => $iterable,
+        ]);
+
+        $methods = match ($writeInfo?->getType()) {
+            PropertyWriteInfo::TYPE_METHOD => [$writeInfo->getName()],
+            PropertyWriteInfo::TYPE_ADDER_AND_REMOVER => [$writeInfo->getAdderInfo()->getName(), $writeInfo->getRemoverInfo()->getName()],
+            default => [],
+        };
+
+        $isWritten = false;
+        foreach ($methods as $method) {
+            if (new \ReflectionMethod($component, $method)->getAttributes(LiveAction::class, \ReflectionAttribute::IS_INSTANCEOF)) {
+                $isWritten = true;
+            }
+        }
+
+        return $this->liveActionMutators[$component::class][$property][$iterable] = $isWritten;
     }
 }

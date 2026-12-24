@@ -60,13 +60,11 @@ use function is_int;
 use function is_numeric;
 use function is_object;
 use function is_string;
-use function serialize;
 use function sprintf;
 use function stripos;
 use function strpos;
 use function strtolower;
 use function strtoupper;
-use function unserialize;
 
 /**
  * QueryResultTypeWalker is a TreeWalker that uses a QueryResultTypeBuilder to build the result type of a Query
@@ -97,6 +95,13 @@ class QueryResultTypeWalker extends SqlWalker
 	 *
 	 */
 	private int $newObjectCounter = 0;
+
+	/**
+	 * Types handed between walker methods, which have to return strings
+	 *
+	 * @var array<string, Type>
+	 */
+	private array $marshalledTypes = [];
 
 	/** @var Query<mixed> */
 	private Query $query;
@@ -504,8 +509,7 @@ class QueryResultTypeWalker extends SqlWalker
 			case $function instanceof AST\Functions\CurrentTimestampFunction:
 				return $this->marshalType(new StringType());
 
-			case $function instanceof AST\Functions\DateAddFunction:
-			case $function instanceof AST\Functions\DateSubFunction:
+			case $function instanceof AST\Functions\DateAddFunction: // also DateSubFunction, which extends it
 				$dateExprType = $this->unmarshalType($function->firstDateExpression->dispatch($this));
 				$intervalExprType = $this->unmarshalType($function->intervalExpression->dispatch($this));
 
@@ -1241,10 +1245,10 @@ class QueryResultTypeWalker extends SqlWalker
 				&& !$expr->getReturnType() instanceof DbalEnumType // EnumType is also no-op
 			) {
 				$dbalTypeName = DbalType::getTypeRegistry()->lookupName($expr->getReturnType());
-				$type = TypeCombinator::intersect( // e.g. count is typed as int, but we infer int<0, max>
-					$type,
-					$this->resolveDoctrineType($dbalTypeName, null, null, TypeCombinator::containsNull($type)),
-				);
+				$declaredType = $this->resolveDoctrineType($dbalTypeName, null, null, TypeCombinator::containsNull($type));
+				if (!$declaredType->isSuperTypeOf($type)->yes()) { // the walked type is kept only when it narrows the declared one, e.g. count is typed as int, but we infer int<0, max>
+					$type = $declaredType;
+				}
 
 				if ($this->hasAggregateWithoutGroupBy() && !$expr instanceof AST\Functions\CountFunction) {
 					$type = TypeCombinator::addNull($type);
@@ -1980,7 +1984,7 @@ class QueryResultTypeWalker extends SqlWalker
 
 	private function unmarshalType(string $marshalledType): Type
 	{
-		$type = unserialize($marshalledType);
+		$type = $this->marshalledTypes[$marshalledType] ?? null;
 
 		assert($type instanceof Type);
 
@@ -1989,9 +1993,13 @@ class QueryResultTypeWalker extends SqlWalker
 
 	private function marshalType(Type $type): string
 	{
-		// TreeWalker methods are supposed to return string, so we need to
-		// marshal the types in strings
-		return serialize($type);
+		// TreeWalker methods are supposed to return string, so we keep the type
+		// and return a key to it. Serializing it would copy it and fail on
+		// types that hold reflection.
+		$key = sprintf('#type%d', count($this->marshalledTypes));
+		$this->marshalledTypes[$key] = $type;
+
+		return $key;
 	}
 
 	private function isQueryComponentNullable(string $dqlAlias): bool
@@ -2247,9 +2255,14 @@ class QueryResultTypeWalker extends SqlWalker
 
 	private function simpleStringify(Type $type): Type
 	{
-		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+		return TypeTraverser::map($type, function (Type $type, callable $traverse): Type {
 			if ($type instanceof UnionType || $type instanceof IntersectionType) {
 				return $traverse($type);
+			}
+
+			// FloatType::toString() also covers the non-numeric 'INF' and 'NAN', which the database does not return
+			if ($type instanceof FloatType && !$type instanceof ConstantFloatType) {
+				return $this->createNumericString(false, false, true);
 			}
 
 			if ($type instanceof IntegerType || $type instanceof FloatType || $type instanceof BooleanType) {

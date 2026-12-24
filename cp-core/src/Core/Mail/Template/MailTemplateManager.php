@@ -51,7 +51,7 @@ final class MailTemplateManager
      */
     public function locales(): array
     {
-        return $this->localeProvider->getLocales();
+        return $this->localeProvider->getInterfaceLocales();
     }
 
     /**
@@ -63,7 +63,7 @@ final class MailTemplateManager
     public function overview(): array
     {
         $customisedByKey = $this->templates->customisedLocalesByKey();
-        $codes = $this->localeProvider->getCodes();
+        $codes = $this->localeProvider->getInterfaceCodes();
         $rows = [];
 
         foreach ($this->registry->all() as $definition) {
@@ -93,7 +93,7 @@ final class MailTemplateManager
         $stored = $this->templates->findByKeyIndexedByLocale($definition->key);
         $rows = [];
 
-        foreach ($this->localeProvider->getCodes() as $code) {
+        foreach ($this->localeProvider->getInterfaceCodes() as $code) {
             $row = $stored[$code] ?? null;
 
             if ($row instanceof MailTemplate && !$row->isBlank()) {
@@ -210,7 +210,7 @@ final class MailTemplateManager
             throw new \InvalidArgumentException(sprintf('Unknown mail template "%s".', $key));
         }
 
-        if (!$this->localeProvider->isSupported($locale)) {
+        if (!$this->localeProvider->isInterfaceSupported($locale)) {
             throw new \InvalidArgumentException(sprintf('Locale "%s" is not active.', $locale));
         }
 

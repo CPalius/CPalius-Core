@@ -194,6 +194,7 @@ class Connection implements ServerVersionProvider
             }
 
             $this->platform = $this->driver->getDatabasePlatform($versionProvider);
+            $this->platform->setTypeProvider($this->_config->getTypeProvider());
         }
 
         return $this->platform;
@@ -830,7 +831,6 @@ class Connection implements ServerVersionProvider
 
         [$cacheKey, $realKey] = $qcp->generateCacheKeys($sql, $params, $types, $connectionParams);
 
-        // @phpstan-ignore missingType.checkedException
         $item = $resultCache->getItem($cacheKey);
 
         if ($item->isHit()) {
@@ -1272,7 +1272,8 @@ class Connection implements ServerVersionProvider
      */
     public function convertToDatabaseValue(mixed $value, string $type): mixed
     {
-        return Type::getType($type)->convertToDatabaseValue($value, $this->getDatabasePlatform());
+        return $this->_config->getTypeProvider()->get($type)
+            ->convertToDatabaseValue($value, $this->getDatabasePlatform());
     }
 
     /**
@@ -1288,7 +1289,8 @@ class Connection implements ServerVersionProvider
      */
     public function convertToPHPValue(mixed $value, string $type): mixed
     {
-        return Type::getType($type)->convertToPHPValue($value, $this->getDatabasePlatform());
+        return $this->_config->getTypeProvider()->get($type)
+            ->convertToPHPValue($value, $this->getDatabasePlatform());
     }
 
     /**
@@ -1354,7 +1356,7 @@ class Connection implements ServerVersionProvider
     private function getBindingInfo(mixed $value, string|ParameterType|Type $type): array
     {
         if (is_string($type)) {
-            $type = Type::getType($type);
+            $type = $this->_config->getTypeProvider()->get($type);
         }
 
         if ($type instanceof Type) {

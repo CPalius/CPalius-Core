@@ -105,7 +105,7 @@ final class AddonPackageContract
             }
         }
 
-        return [...$problems, ...self::contentProblems($addonDir)];
+        return [...$problems, ...self::contentProblems($addonDir), ...\App\Core\Module\ModuleTranslationContract::extensionProblems($addonDir)];
     }
 
     /**

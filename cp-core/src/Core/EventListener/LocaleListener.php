@@ -85,9 +85,9 @@ final class LocaleListener implements EventSubscriberInterface
     /**
      * Shared cookie factory for explicit locale-switch endpoints (same lifetime/path/samesite).
      */
-    public function buildCookie(string $locale, Request $request): Cookie
+    public function buildCookie(string $locale, Request $request, string $name = self::COOKIE_NAME): Cookie
     {
-        return Cookie::create(self::COOKIE_NAME)
+        return Cookie::create($name)
             ->withValue($locale)
             ->withExpires(time() + self::COOKIE_LIFETIME)
             ->withPath('/')

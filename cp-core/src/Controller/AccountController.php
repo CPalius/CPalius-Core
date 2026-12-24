@@ -143,7 +143,7 @@ final class AccountController extends AbstractController
                 'lastName' => $lastName,
                 'phone' => $phone,
                 // Phase 3: registration locale from active list; invalid falls back silently.
-                'locale' => $this->localeProvider->resolve($locale),
+                'locale' => $this->localeProvider->resolveInterface($locale),
             ];
 
             $errors = $this->registrationService->validate([

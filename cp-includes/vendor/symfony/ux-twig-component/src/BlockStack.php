@@ -33,10 +33,12 @@ final class BlockStack
      */
     private static array $templateIndexStack = [];
 
-    public function convert(array $blocks, int $targetEmbeddedTemplateIndex): array
+    /**
+     * @param int|null $hostEmbeddedTemplateIndex Found by the first call that needs it, then reused by the next calls from the same run of a template method, because the templates above that method on the call stack do not change while it runs
+     */
+    public function convert(array $blocks, int $targetEmbeddedTemplateIndex, ?Template $caller = null, ?int &$hostEmbeddedTemplateIndex = null): array
     {
         $newBlocks = [];
-        $hostEmbeddedTemplateIndex = null;
         foreach ($blocks as $blockName => $block) {
             // Keep already converted outer blocks untouched
             if (str_starts_with($blockName, self::OUTER_BLOCK_PREFIX)) {
@@ -47,7 +49,7 @@ final class BlockStack
             // Determine the location of the block where it is defined in the host Template.
             // Each component has its own embedded template. That template's index uniquely
             // identifies the block definition.
-            $hostEmbeddedTemplateIndex ??= $this->findHostEmbeddedTemplateIndex();
+            $hostEmbeddedTemplateIndex ??= $this->findHostEmbeddedTemplateIndex($caller);
 
             // Change the name of outer blocks to something unique so blocks of nested components aren't overridden,
             // which otherwise might cause a recursion loop when nesting components.
@@ -63,16 +65,38 @@ final class BlockStack
         return $newBlocks;
     }
 
+    /**
+     * Only the blocks an earlier conversion renamed, found once per run of a template method.
+     */
+    public function passThrough(array $blocks, ?array &$passedThroughBlocks = null): array
+    {
+        if (null !== $passedThroughBlocks) {
+            return $passedThroughBlocks;
+        }
+        $passedThroughBlocks = [];
+        foreach ($blocks as $blockName => $block) {
+            if (str_starts_with($blockName, self::OUTER_BLOCK_PREFIX)) {
+                $passedThroughBlocks[$blockName] = $block;
+            }
+        }
+
+        return $passedThroughBlocks;
+    }
+
     public function __call(string $name, array $arguments)
     {
-        $callingEmbeddedTemplateIndex = $this->findCallingEmbeddedTemplateIndex();
-        $hostEmbeddedTemplateIndex = $this->findHostEmbeddedTemplateIndexFromCaller();
+        [$callingEmbeddedTemplateIndex, $hostEmbeddedTemplateIndex] = $this->findCallingAndHostEmbeddedTemplateIndexes();
 
         return $this->stack[$name][$callingEmbeddedTemplateIndex][$hostEmbeddedTemplateIndex] ?? self::OUTER_BLOCK_FALLBACK_NAME;
     }
 
-    private function findHostEmbeddedTemplateIndex(): int
+    private function findHostEmbeddedTemplateIndex(?Template $caller): int
     {
+        // The template calling convert() is the first one the call stack scan below would find
+        if (null !== $caller && $templateIndex = self::getTemplateIndexFromTemplateClassname($caller::class)) {
+            return $templateIndex;
+        }
+
         $backtrace = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS | \DEBUG_BACKTRACE_PROVIDE_OBJECT);
 
         foreach ($backtrace as $trace) {
@@ -91,21 +115,14 @@ final class BlockStack
         return 0;
     }
 
-    private function findCallingEmbeddedTemplateIndex(): int
+    /**
+     * @return array{int, int} The index of the template calling outerBlocks, and the index of the embedded template that has the outer block definition
+     */
+    private function findCallingAndHostEmbeddedTemplateIndexes(): array
     {
         $backtrace = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS | \DEBUG_BACKTRACE_PROVIDE_OBJECT);
 
-        foreach ($backtrace as $trace) {
-            if (isset($trace['object']) && $trace['object'] instanceof Template) {
-                return self::getTemplateIndexFromTemplateClassname($trace['object']::class);
-            }
-        }
-    }
-
-    private function findHostEmbeddedTemplateIndexFromCaller(): int
-    {
-        $backtrace = debug_backtrace(\DEBUG_BACKTRACE_IGNORE_ARGS | \DEBUG_BACKTRACE_PROVIDE_OBJECT);
-
+        $callingEmbeddedTemplateIndex = null;
         $blockCallerStack = [];
         $renderer = null;
 
@@ -113,6 +130,7 @@ final class BlockStack
             if (isset($trace['object']) && $trace['object'] instanceof Template) {
                 $classname = $trace['object']::class;
                 $templateIndex = self::getTemplateIndexFromTemplateClassname($classname);
+                $callingEmbeddedTemplateIndex ??= $templateIndex;
                 if (null === $renderer) {
                     if ($templateIndex) {
                         // This class is an embedded template.
@@ -135,12 +153,12 @@ final class BlockStack
 
                 // This is the first template that's not part of the callstack,
                 // so it's the template that has the outer block definition.
-                return $templateIndex;
+                return [$callingEmbeddedTemplateIndex, $templateIndex];
             }
         }
 
         // If the component is not an embedded one, just return 0, so the fallback content (aka nothing) is used.
-        return 0;
+        return [$callingEmbeddedTemplateIndex ?? 0, 0];
     }
 
     private static function getTemplateIndexFromTemplateClassname(string $classname): int

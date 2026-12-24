@@ -38,7 +38,7 @@ final class AACPLocalizationController
     #[IsGranted('system.localization.manage')]
     public function index(Request $request): Response
     {
-        $locales = $this->localeProvider->getLocales();
+        $locales = $this->localeProvider->getAllLocales();
         $codes = array_map(static fn (LocaleDefinition $locale): string => $locale->code, $locales);
 
         $entries = array_map(

@@ -67,6 +67,7 @@ use Psalm\Type\Union;
 use function array_intersect_key;
 use function array_merge;
 use function count;
+use function is_nan;
 use function is_string;
 
 /**
@@ -652,6 +653,28 @@ final class AssertionReconciler extends Reconciler
             );
         }
 
+        // A subclass narrows the class part of an intersection and keeps the interfaces already known.
+        if ($type_1_atomic::class === TNamedObject::class
+            && $type_2_atomic::class === TNamedObject::class
+            && $type_1_atomic->extra_types
+            && !$type_2_atomic->extra_types
+            && $codebase->classExists($type_1_atomic->value)
+            && $codebase->classExists($type_2_atomic->value)
+            && !$codebase->classlike_storage_provider->get($type_2_atomic->value)->final
+            && $codebase->classlikes->classExtends($type_2_atomic->value, $type_1_atomic->value)
+        ) {
+            $only_interfaces = true;
+            foreach ($type_1_atomic->extra_types as $constraint) {
+                if ($constraint::class !== TNamedObject::class || !$codebase->interfaceExists($constraint->value)) {
+                    $only_interfaces = false;
+                    break;
+                }
+            }
+            if ($only_interfaces) {
+                return $type_2_atomic->setIntersectionTypes($type_1_atomic->extra_types);
+            }
+        }
+
         $matching_atomic_type = null;
 
         if ($type_1_atomic instanceof TNamedObject
@@ -1140,7 +1163,7 @@ final class AssertionReconciler extends Reconciler
 
             if ($assertion instanceof IsLooselyEqual
                 && $existing_var_atomic_type instanceof TLiteralFloat
-                && (int)$existing_var_atomic_type->value === $value
+                && $existing_var_atomic_type->value == $value
             ) {
                 return new Union([$existing_var_atomic_type]);
             }
@@ -1290,6 +1313,7 @@ final class AssertionReconciler extends Reconciler
 
             if ($assertion instanceof IsLooselyEqual
                 && $existing_var_atomic_type instanceof TLiteralFloat
+                && !is_nan($existing_var_atomic_type->value) // NAN is not equal to anything
                 && (string)$existing_var_atomic_type->value === $value
             ) {
                 return new Union([$existing_var_atomic_type]);

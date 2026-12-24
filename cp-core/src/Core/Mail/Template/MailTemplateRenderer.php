@@ -59,7 +59,7 @@ final class MailTemplateRenderer
             throw new \InvalidArgumentException(sprintf('Unknown mail template "%s".', $key));
         }
 
-        $requested = $this->localeProvider->resolve($locale);
+        $requested = $this->localeProvider->resolveInterface($locale);
         $row = $this->findRow($key, $requested);
         $usedLocale = $requested;
 

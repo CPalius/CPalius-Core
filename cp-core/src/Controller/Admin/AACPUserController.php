@@ -239,7 +239,7 @@ final class AACPUserController extends AbstractController
     public function create(Request $request): Response
     {
         $dto = new UserFormModel();
-        $dto->locale = $this->localeProvider->getDefaultCode();
+        $dto->locale = $this->localeProvider->resolveInterface(null);
         $form = $this->createUserForm($dto, isEdit: false, request: $request);
         $form->handleRequest($request);
 
@@ -739,7 +739,7 @@ final class AACPUserController extends AbstractController
     private function localeChoices(): array
     {
         $choices = [];
-        foreach ($this->localeProvider->getLocales() as $locale) {
+        foreach ($this->localeProvider->getInterfaceLocales() as $locale) {
             $choices[$locale->nativeName !== '' ? $locale->nativeName : $locale->name] = $locale->code;
         }
 
