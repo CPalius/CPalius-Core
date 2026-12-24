@@ -52,8 +52,19 @@ final class IntersectionType extends Type implements CompositeTypeInterface
             }
         }
 
-        usort($types, static fn (Type $a, Type $b): int => (string) $a <=> (string) $b);
-        $this->types = array_values(array_unique($types));
+        $uniqueTypes = [];
+        $seenTypes = [];
+        foreach ($types as $type) {
+            $key = (string) $type;
+            // Compare objects structurally so equal instances are deduplicated.
+            if (!\in_array($type, $seenTypes[$key] ?? [])) {
+                $seenTypes[$key][] = $type;
+                $uniqueTypes[] = $type;
+            }
+        }
+
+        usort($uniqueTypes, static fn (Type $a, Type $b): int => (string) $a <=> (string) $b);
+        $this->types = $uniqueTypes;
     }
 
     /**
@@ -68,6 +79,17 @@ final class IntersectionType extends Type implements CompositeTypeInterface
     {
         foreach ($this->types as $type) {
             if (!$type->isSatisfiedBy($specification)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function accepts(mixed $value): bool
+    {
+        foreach ($this->types as $type) {
+            if (!$type->accepts($value)) {
                 return false;
             }
         }

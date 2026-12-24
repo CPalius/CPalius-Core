@@ -101,6 +101,10 @@ class PercentToLocalizedStringTransformer implements DataTransformerInterface
         $decSep = $formatter->getSymbol(\NumberFormatter::DECIMAL_SEPARATOR_SYMBOL);
         $grouping = $formatter->getAttribute(\NumberFormatter::GROUPING_USED);
 
+        if (false !== mb_stripos($value, $formatter->getSymbol(\NumberFormatter::NAN_SYMBOL))) {
+            throw new TransformationFailedException('"NaN" is not a valid number.');
+        }
+
         if ('.' !== $decSep && (!$grouping || '.' !== $groupSep)) {
             $value = str_replace('.', $decSep, $value);
         }
@@ -109,7 +113,7 @@ class PercentToLocalizedStringTransformer implements DataTransformerInterface
             $value = str_replace(',', $decSep, $value);
         }
 
-        if (str_contains($value, $decSep)) {
+        if (str_contains($value, $decSep) || false !== stripos($value, 'e-')) {
             $type = \NumberFormatter::TYPE_DOUBLE;
         } else {
             $type = \PHP_INT_SIZE === 8 ? \NumberFormatter::TYPE_INT64 : \NumberFormatter::TYPE_INT32;
@@ -117,7 +121,7 @@ class PercentToLocalizedStringTransformer implements DataTransformerInterface
 
         try {
             // replace normal spaces so that the formatter can read them
-            $result = @$formatter->parse(str_replace(' ', "\xc2\xa0", $value), $type, $position);
+            $result = @$formatter->parse($parsedValue = str_replace(' ', "\xc2\xa0", $value), $type, $position);
         } catch (\IntlException $e) {
             throw new TransformationFailedException($e->getMessage(), 0, $e);
         }
@@ -126,8 +130,18 @@ class PercentToLocalizedStringTransformer implements DataTransformerInterface
             throw new TransformationFailedException($formatter->getErrorMessage(), $formatter->getErrorCode());
         }
 
+        if (\is_float($result) && is_infinite($result)) {
+            throw new TransformationFailedException('I don\'t have a clear idea what infinity looks like.');
+        }
+
         if (self::FRACTIONAL == $this->type) {
             $result /= 100;
+        }
+
+        if (\PHP_VERSION_ID >= 80511 || (\PHP_VERSION_ID >= 80426 && \PHP_VERSION_ID < 80500)) {
+            // NumberFormatter::parse() returns a position in bytes as of PHP 8.4.26 and 8.5.11;
+            // spaces were replaced by two-byte non-breaking spaces, which keeps the position in characters valid in $value
+            $position = mb_strlen(substr($parsedValue, 0, $position), 'UTF-8');
         }
 
         if (\function_exists('mb_detect_encoding') && false !== $encoding = mb_detect_encoding($value, null, true)) {
@@ -185,8 +199,17 @@ class PercentToLocalizedStringTransformer implements DataTransformerInterface
             $roundingCoef *= 100;
         }
 
-        // string representation to avoid rounding errors, similar to bcmul()
-        $number = (string) ($number * $roundingCoef);
+        if (1 === $roundingCoef && \is_float($number) && ($number >= \PHP_INT_MAX || $number <= -\PHP_INT_MAX)) {
+            throw new TransformationFailedException('I don\'t have a clear idea what infinity looks like.');
+        }
+
+        // a float has 15 significant digits, so a shifted number of 1e15 or more has no decimals left to round
+        if (abs($number * $roundingCoef) >= 1e15) {
+            return 1 === $roundingCoef ? (int) $number : (float) $number;
+        }
+
+        // keep 15 significant digits to avoid rounding errors, similar to bcmul()
+        $number = (float) \sprintf('%.15H', $number * $roundingCoef);
 
         $number = match ($this->roundingMode) {
             \NumberFormatter::ROUND_CEILING => ceil($number),

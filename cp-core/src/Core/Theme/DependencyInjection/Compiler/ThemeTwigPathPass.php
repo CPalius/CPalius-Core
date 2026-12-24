@@ -7,6 +7,7 @@ namespace App\Core\Theme\DependencyInjection\Compiler;
 use App\Core\Theme\ThemeDefinition;
 use App\Core\Theme\ThemeDiscovery;
 use App\Core\Theme\ThemeRegistry;
+use App\Core\Theme\Twig\AbsentModuleFunctions;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -42,9 +43,21 @@ final class ThemeTwigPathPass implements CompilerPassInterface
         // because it is merged before this pass sets it.
         if ($container->hasDefinition('twig')) {
             $container->getDefinition('twig')->addMethodCall('addGlobal', ['cp_active_theme', $activeDirName]);
+            $container->getDefinition('twig')->addMethodCall('registerUndefinedFunctionCallback', [[AbsentModuleFunctions::class, 'resolve']]);
         }
 
-        $this->registerThemeTranslations($container, $themesDir.'/'.$activeDirName.'/Resources/translations');
+        // Each call puts its files in front, so: active theme first, then the other themes, then add-ons.
+        // Later files win, which gives add-ons < other themes < active theme < modules and core.
+        $others = array_diff(array_keys($themes), [$activeDirName]);
+        $directories = array_map(static fn (string $name): string => $themesDir.'/'.$name, [$activeDirName, ...$others]);
+
+        foreach ([...$directories, ...(glob($projectDir.'/cp-content/addons/*/*', \GLOB_ONLYDIR) ?: [])] as $directory) {
+            // Inactive themes are included because their templates serve as fallbacks.
+            $this->registerThemeTranslations($container, $directory.'/Resources/translations');
+        }
+
+        // Registered last, so it sits below everything: see the header of the files in it.
+        $this->registerThemeTranslations($container, $projectDir.'/cp-core/translations-compat');
 
         if (!$container->hasDefinition('twig.loader.native_filesystem')) {
             return;
@@ -75,7 +88,7 @@ final class ThemeTwigPathPass implements CompilerPassInterface
     }
 
     /**
-     * Adds the active theme's Resources/translations/<domain>.<locale>.yaml files to the translator.
+     * Adds a theme's or add-on's Resources/translations/<domain>.<locale>.yaml files to the translator.
      * They go FIRST in each locale's list: Symfony lets later files win, so module and core
      * (cp-content/translations) translations override a theme and a theme can never replace a core key.
      */

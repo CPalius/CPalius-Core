@@ -331,6 +331,28 @@ return array (
         'data' => 'string',
       ),
     ),
+    'eventhttprequest::gethost' => 
+    array (
+      'old' => 
+      array (
+        0 => 'null|string',
+      ),
+      'new' => 
+      array (
+        0 => 'string',
+      ),
+    ),
+    'eventhttprequest::geturi' => 
+    array (
+      'old' => 
+      array (
+        0 => 'null|string',
+      ),
+      'new' => 
+      array (
+        0 => 'string',
+      ),
+    ),
     'filteriterator::getinneriterator' => 
     array (
       'old' => 
@@ -1130,34 +1152,6 @@ return array (
       array (
         0 => 'GdFont|false',
         'filename' => 'string',
-      ),
-    ),
-    'imagickpixel::setcolorvaluequantum' => 
-    array (
-      'old' => 
-      array (
-        0 => 'bool',
-        'color' => 'int',
-        'value' => 'float',
-      ),
-      'new' => 
-      array (
-        0 => 'bool',
-        'color' => 'int',
-        'value' => 'IMAGICK_QUANTUM_TYPE',
-      ),
-    ),
-    'imagickpixel::setindex' => 
-    array (
-      'old' => 
-      array (
-        0 => 'bool',
-        'index' => 'float',
-      ),
-      'new' => 
-      array (
-        0 => 'bool',
-        'index' => 'IMAGICK_QUANTUM_TYPE',
       ),
     ),
     'imap_append' => 

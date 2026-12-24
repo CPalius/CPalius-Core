@@ -1,7 +1,11 @@
 {#
     CPalius Forum Engine avatar (image or initial). Expects: name, size, user, avatarUrl, online.
 #}
-{% set resolvedUrl = avatarUrl|default(user is defined and user ? forum_user_avatar_url(user) : null) %}
+{% set resolvedUrl = avatarUrl|default(null) %}
+{# The account screens include this partial too, and the core installs without the forum. #}
+{% guard function forum_user_avatar_url %}
+    {% if resolvedUrl is empty and user is defined and user %}{% set resolvedUrl = forum_user_avatar_url(user) %}{% endif %}
+{% endguard %}
 {% set palette = ['#3A6A87', '#22668C', '#7A5C22', '#55657A', '#2F5670', '#7048C8', '#B0420A'] %}
 {% set initial = name|default('?')|trim|first|upper %}
 {% set colorIndex = name is not empty ? (name|length * 7 + (name|trim|length)) % (palette|length) : 0 %}

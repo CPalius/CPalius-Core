@@ -6,22 +6,17 @@ namespace AdvancedJsonRpc;
 /**
  * Base message
  */
-abstract class Message
+abstract class Message implements \Stringable
 {
     /**
      * A String specifying the version of the JSON-RPC protocol. MUST be exactly "2.0".
-     *
-     * @var string
      */
-    public $jsonrpc = '2.0';
+    public string $jsonrpc = '2.0';
 
     /**
      * Returns the appropriate Message subclass
-     *
-     * @param string $msg
-     * @return Message
      */
-    public static function parse(string $msg): Message
+    public static function parse(string $msg): self
     {
         $decoded = json_decode($msg);
         if (json_last_error() !== JSON_ERROR_NONE) {

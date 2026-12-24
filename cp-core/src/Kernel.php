@@ -239,7 +239,7 @@ class Kernel extends BaseKernel
     private function blockBrokenModules(\Throwable $e): array
     {
         $flag = $_SERVER['CPALIUS_NO_SELFHEAL'] ?? $_ENV['CPALIUS_NO_SELFHEAL'] ?? getenv('CPALIUS_NO_SELFHEAL');
-        if ($flag === '1') {
+        if ($flag === '1' || CompileFailureAttributor::isEnvironmentFailure($e)) {
             return [];
         }
 
@@ -278,6 +278,9 @@ class Kernel extends BaseKernel
         $this->registerActiveModuleDoctrineMappings($container);
 
         $container->addCompilerPass(new TailwindVarDirPass());
+
+        // After Symfony's TranslatorPass (-32): a switched-off module's translation format must not 500 the site.
+        $container->addCompilerPass(new \App\Core\Localization\DependencyInjection\Compiler\UnloadableTranslationPass(), priority: -33);
 
         // Phase 3: %cpalius.locales_pattern% must exist before routes reference it.
         $container->addCompilerPass(new LocalesPatternPass(), priority: 100);

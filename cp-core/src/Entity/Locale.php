@@ -33,6 +33,10 @@ class Locale
     #[ORM\Column(name: 'is_active', type: 'boolean')]
     private bool $isActive = true;
 
+    /** Offered to accounts and in the panels; independent of isActive (public content). */
+    #[ORM\Column(name: 'is_interface', type: 'boolean', options: ['default' => true])]
+    private bool $isInterface = true;
+
     #[ORM\Column(name: 'is_default', type: 'boolean')]
     private bool $isDefault = false;
 
@@ -83,6 +87,18 @@ class Locale
     public function setNativeName(string $nativeName): static
     {
         $this->nativeName = $nativeName;
+
+        return $this;
+    }
+
+    public function isInterface(): bool
+    {
+        return $this->isInterface;
+    }
+
+    public function setIsInterface(bool $isInterface): static
+    {
+        $this->isInterface = $isInterface;
 
         return $this;
     }

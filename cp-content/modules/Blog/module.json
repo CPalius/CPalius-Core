@@ -1,6 +1,6 @@
 {
     "name": "Blog",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "description": "CPalius core blog module.",
     "author": "CPalius",
     "bundle": "Modules\\Blog\\BlogModule",

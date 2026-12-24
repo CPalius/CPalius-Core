@@ -14,7 +14,7 @@
          data-i18n-activate="{{ 'aacp.plugins.activate'|trans }}"
          data-i18n-delete="{{ 'aacp.cron.delete'|trans }}"
          data-i18n-delete-confirm="{{ 'aacp.api_keys.delete_confirm'|trans }}"
-         data-locale="{{ app.request.locale }}">
+         data-locale="{{ cp_ui_locale() }}">
         <div data-api-key-reveal class="hidden rounded-lg border border-primary-500/40 bg-primary-500/5 p-sp-sm">
             <p class="text-fs-xs font-semibold uppercase tracking-wide !text-primary-400">{{ 'aacp.api_keys.reveal_notice'|trans }}</p>
             <p data-api-key-reveal-value class="mt-2 break-all rounded-lg bg-dark-1 px-3 py-2 font-mono text-fs-sm text-slate-100"></p>

@@ -51,6 +51,11 @@ class RememberMeFactory implements AuthenticatorFactoryInterface, PrependExtensi
             $loader->load('security_authenticator_remember_me.php');
         }
 
+        $config['secure'] ??= $this->options['secure'];
+        if (!\array_key_exists('samesite', $config)) {
+            $config['samesite'] = $this->options['samesite'];
+        }
+
         if ('auto' === $config['secure']) {
             $config['secure'] = null;
         }
@@ -68,6 +73,7 @@ class RememberMeFactory implements AuthenticatorFactoryInterface, PrependExtensi
         if (isset($config['service'])) {
             $container->register($rememberMeHandlerId, DecoratedRememberMeHandler::class)
                 ->addArgument(new Reference($config['service']))
+                ->addArgument(array_intersect_key($config, $this->options))
                 ->addTag('security.remember_me_handler', ['firewall' => $firewallName]);
         } elseif (isset($config['token_provider'])) {
             $tokenProviderId = $this->createTokenProvider($container, $firewallName, $config['token_provider']);
@@ -78,6 +84,7 @@ class RememberMeFactory implements AuthenticatorFactoryInterface, PrependExtensi
                 ->replaceArgument(3, $config)
                 ->replaceArgument(5, $tokenVerifier)
                 ->replaceArgument(6, $config['signature_properties'] ?: null)
+                ->replaceArgument(8, $container->hasDefinition('security.user_providers') ? $userProviderId : null)
                 ->addTag('security.remember_me_handler', ['firewall' => $firewallName]);
         } else {
             $signatureHasherId = 'security.authenticator.remember_me_signature_hasher.'.$firewallName;
@@ -85,6 +92,10 @@ class RememberMeFactory implements AuthenticatorFactoryInterface, PrependExtensi
                 ->replaceArgument(1, $config['signature_properties'] ?: ['password'])
                 ->replaceArgument(2, $config['secret'])
             ;
+
+            if ($container->hasDefinition('security.user_providers')) {
+                $container->getDefinition($signatureHasherId)->setArgument('$purpose', 'remember_me:'.$userProviderId);
+            }
 
             $container->setDefinition($rememberMeHandlerId, new ChildDefinition('security.authenticator.signature_remember_me_handler'))
                 ->replaceArgument(0, new Reference($signatureHasherId))
@@ -166,9 +177,9 @@ class RememberMeFactory implements AuthenticatorFactoryInterface, PrependExtensi
 
         foreach ($this->options as $name => $value) {
             if ('secure' === $name) {
-                $builder->enumNode($name)->values([true, false, 'auto'])->defaultValue($value);
+                $builder->enumNode($name)->values([true, false, 'auto'])->info('Defaults to the value of "framework.session.cookie_secure", or to "auto".');
             } elseif ('samesite' === $name) {
-                $builder->enumNode($name)->values([null, Cookie::SAMESITE_LAX, Cookie::SAMESITE_STRICT, Cookie::SAMESITE_NONE])->defaultValue($value);
+                $builder->enumNode($name)->values([null, Cookie::SAMESITE_LAX, Cookie::SAMESITE_STRICT, Cookie::SAMESITE_NONE])->info('Defaults to the value of "framework.session.cookie_samesite", or to "lax".');
             } elseif (\is_bool($value)) {
                 $builder->booleanNode($name)->defaultValue($value);
             } elseif (\is_int($value)) {

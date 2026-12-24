@@ -46,13 +46,13 @@ abstract class FormField
         $xpath = new \DOMXPath($this->node->ownerDocument);
 
         if ($this->node->hasAttribute('id')) {
-            $labels = $xpath->query(\sprintf('descendant::label[@for=%s]', Crawler::xpathLiteral($this->node->getAttribute('id'))));
+            $labels = $xpath->query(\sprintf('descendant::label[@for=%s]', Crawler::xpathLiteral($this->node->getAttribute('id'))), null, false);
             if ($labels->length > 0) {
                 return $labels->item(0);
             }
         }
 
-        $labels = $xpath->query('ancestor::label[1]', $this->node);
+        $labels = $xpath->query('ancestor::label[1]', $this->node, false);
 
         return $labels->length > 0 ? $labels->item(0) : null;
     }
@@ -94,11 +94,41 @@ abstract class FormField
      */
     public function isDisabled(): bool
     {
-        return $this->node->hasAttribute('disabled');
+        return $this->node->hasAttribute('disabled') || $this->isInDisabledFieldset($this->node);
+    }
+
+    /**
+     * Checks if the node is inside a disabled fieldset, outside of that fieldset's first legend.
+     *
+     * @internal
+     */
+    protected function isInDisabledFieldset(\DOMElement $node): bool
+    {
+        $child = $node;
+        while (($parent = $child->parentNode) instanceof \DOMElement) {
+            if ('fieldset' === $parent->nodeName && $parent->hasAttribute('disabled') && $child !== $this->getFirstLegend($parent)) {
+                return true;
+            }
+
+            $child = $parent;
+        }
+
+        return false;
     }
 
     /**
      * Initializes the form field.
      */
     abstract protected function initialize(): void;
+
+    private function getFirstLegend(\DOMElement $fieldset): ?\DOMElement
+    {
+        foreach ($fieldset->childNodes as $child) {
+            if ($child instanceof \DOMElement && 'legend' === $child->nodeName) {
+                return $child;
+            }
+        }
+
+        return null;
+    }
 }

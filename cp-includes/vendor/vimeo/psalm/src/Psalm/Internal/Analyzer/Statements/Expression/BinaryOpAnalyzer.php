@@ -20,6 +20,7 @@ use Psalm\Internal\Codebase\VariableUseGraph;
 use Psalm\Internal\DataFlow\DataFlowNode;
 use Psalm\Internal\DataFlow\TaintSource;
 use Psalm\Internal\MethodIdentifier;
+use Psalm\Internal\Perf;
 use Psalm\Issue\DocblockTypeContradiction;
 use Psalm\Issue\ImpureMethodCall;
 use Psalm\Issue\InvalidOperand;
@@ -52,6 +53,7 @@ final class BinaryOpAnalyzer
         bool $from_stmt = false,
     ): bool {
         if ($stmt instanceof PhpParser\Node\Expr\BinaryOp\Concat && $nesting > 100) {
+            Perf\Collector::cap('concat.nesting');
             $statements_analyzer->node_data->setType($stmt, Type::getString());
 
             // ignore deeply-nested string concatenation
@@ -273,6 +275,7 @@ final class BinaryOpAnalyzer
                 && $stmt->left instanceof PhpParser\Node\Expr\FuncCall
                 && $stmt->left->name instanceof PhpParser\Node\Name
                 && $stmt->left->name->getParts() === ['substr']
+                && !CallAnalyzer::isPartialFunctionApplication($stmt->left)
                 && isset($stmt->left->getArgs()[1])
                 && $stmt_right_type
                 && $stmt_right_type->hasLiteralString()

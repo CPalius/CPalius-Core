@@ -541,7 +541,7 @@ class FrameworkExtension extends Extension
 
         if ($this->readConfigEnabled('web_link', $container, $config['web_link'])) {
             if (!class_exists(HttpHeaderSerializer::class)) {
-                throw new LogicException('WebLink support cannot be enabled as the WebLink component is not installed. Try running "composer require symfony/weblink".');
+                throw new LogicException('WebLink support cannot be enabled as the WebLink component is not installed. Try running "composer require symfony/web-link".');
             }
 
             $loader->load('web_link.php');
@@ -2337,6 +2337,13 @@ class FrameworkExtension extends Extension
             $definition = $container->register('property_info.phpstan_extractor', PhpStanExtractor::class);
             $definition->addTag('property_info.type_extractor', ['priority' => -1000]);
             $definition->addTag('property_info.constructor_extractor', ['priority' => -1000]);
+
+            if ($container->hasDefinition('type_info.resolver.string') && 6 <= (new \ReflectionMethod(PhpStanExtractor::class, '__construct'))->getNumberOfParameters()) {
+                $definition->setArguments([
+                    '$stringTypeResolver' => new Reference('type_info.resolver.string'),
+                    '$typeContextFactory' => new Reference('type_info.type_context_factory'),
+                ]);
+            }
         }
 
         if (ContainerBuilder::willBeAvailable('phpdocumentor/reflection-docblock', DocBlockFactoryInterface::class, ['symfony/framework-bundle', 'symfony/property-info'])) {
@@ -2634,6 +2641,10 @@ class FrameworkExtension extends Extension
         $failureTransportsByName = [];
         foreach ($config['transports'] as $name => $transport) {
             if ($transport['failure_transport']) {
+                if (str_starts_with($transport['failure_transport'], 'messenger.transport.') && isset($config['transports'][$failureTransport = substr($transport['failure_transport'], 20)])) {
+                    $transport['failure_transport'] = $config['transports'][$name]['failure_transport'] = $failureTransport;
+                }
+
                 $failureTransports[] = $transport['failure_transport'];
                 $failureTransportsByName[$name] = $transport['failure_transport'];
             } elseif ($config['failure_transport']) {
@@ -3199,11 +3210,7 @@ class FrameworkExtension extends Extension
         if ($config['headers']) {
             $headers = new Definition(Headers::class);
             foreach ($config['headers'] as $name => $data) {
-                $value = $data['value'];
-                if (\in_array(strtolower($name), ['from', 'to', 'cc', 'bcc', 'reply-to'], true)) {
-                    $value = (array) $value;
-                }
-                $headers->addMethodCall('addHeader', [$name, $value]);
+                $headers->addMethodCall('addHeader', [$name, $data['value']]);
             }
             $messageListener = $container->getDefinition('mailer.message_listener');
             $messageListener->setArgument(0, $headers);
@@ -3331,13 +3338,15 @@ class FrameworkExtension extends Extension
             }
 
             // as we have a bus, the channels don't need the transports
-            $container->getDefinition('notifier.channel.chat')->setArgument(0, null);
-            if ($container->hasDefinition('notifier.channel.email')) {
-                $container->getDefinition('notifier.channel.email')->setArgument(0, null);
+            if (false !== $config['message_bus']) {
+                $container->getDefinition('notifier.channel.chat')->setArgument(0, null);
+                if ($container->hasDefinition('notifier.channel.email')) {
+                    $container->getDefinition('notifier.channel.email')->setArgument(0, null);
+                }
+                $container->getDefinition('notifier.channel.sms')->setArgument(0, null);
+                $container->getDefinition('notifier.channel.push')->setArgument(0, null);
+                $container->getDefinition('notifier.channel.desktop')->setArgument(0, null);
             }
-            $container->getDefinition('notifier.channel.sms')->setArgument(0, null);
-            $container->getDefinition('notifier.channel.push')->setArgument(0, null);
-            $container->getDefinition('notifier.channel.desktop')->setArgument(0, null);
         }
 
         $container->getDefinition('notifier.channel_policy')->setArgument(0, $config['channel_policy']);

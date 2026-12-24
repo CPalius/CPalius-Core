@@ -353,21 +353,21 @@ class Logger implements LoggerInterface, ResettableInterface
             $logDepth = 0;
         }
 
-        if ($logDepth === 3) {
-            $this->warning('A possible infinite logging loop was detected and aborted. It appears some of your handler code is triggering logging, see the previous log record for a hint as to what may be the cause.');
-
-            return false;
-        } elseif ($logDepth >= 5) { // log depth 4 is let through, so we can log the warning above
-            return false;
-        }
-
         try {
+            if ($logDepth === 3) {
+                $this->warning('A possible infinite logging loop was detected and aborted. It appears some of your handler code is triggering logging, see the previous log record for a hint as to what may be the cause.');
+
+                return false;
+            } elseif ($logDepth >= 5) { // log depth 4 is let through, so we can log the warning above
+                return false;
+            }
+
             $recordInitialized = \count($this->processors) === 0;
 
             $record = new LogRecord(
-                datetime: $datetime ?? $this->createDateTime(),
+                datetime: $datetime ?? (null === $this->clock ? new JsonSerializableDateTimeImmutable($this->microsecondTimestamps, $this->timezone) : $this->createDateTime()),
                 channel: $this->name,
-                level: self::toMonologLevel($level),
+                level: $level instanceof Level ? $level : self::toMonologLevel($level),
                 message: $message,
                 context: $context,
                 extra: [],
@@ -484,6 +484,7 @@ class Logger implements LoggerInterface, ResettableInterface
      * @throws \Psr\Log\InvalidArgumentException If level is not defined
      *
      * @phpstan-param value-of<Level::VALUES>|value-of<Level::NAMES>|Level|LogLevel::* $level
+     * @psalm-pure
      */
     public static function toMonologLevel(string|int|Level $level): Level
     {
@@ -495,7 +496,7 @@ class Logger implements LoggerInterface, ResettableInterface
             if (is_numeric($level)) {
                 $levelEnum = Level::tryFrom((int) $level);
                 if ($levelEnum === null) {
-                    throw new InvalidArgumentException('Level "'.$level.'" is not defined, use one of: '.implode(', ', Level::NAMES + Level::VALUES));
+                    throw new InvalidArgumentException('Level "'.$level.'" is not defined, use one of: '.implode(', ', [...Level::NAMES, ...Level::VALUES]));
                 }
 
                 return $levelEnum;
@@ -504,16 +505,23 @@ class Logger implements LoggerInterface, ResettableInterface
             // Contains first char of all log levels and avoids using strtoupper() which may have
             // strange results depending on locale (for example, "i" will become "İ" in Turkish locale)
             $upper = strtr(substr($level, 0, 1), 'dinweca', 'DINWECA') . strtolower(substr($level, 1));
-            if (\defined(Level::class.'::'.$upper)) {
-                return \constant(Level::class . '::' . $upper);
-            }
 
-            throw new InvalidArgumentException('Level "'.$level.'" is not defined, use one of: '.implode(', ', Level::NAMES + Level::VALUES));
+            return match ($upper) {
+                'Debug' => Level::Debug,
+                'Info' => Level::Info,
+                'Notice' => Level::Notice,
+                'Warning' => Level::Warning,
+                'Error' => Level::Error,
+                'Critical' => Level::Critical,
+                'Alert' => Level::Alert,
+                'Emergency' => Level::Emergency,
+                default => throw new InvalidArgumentException('Level "'.$level.'" is not defined, use one of: '.implode(', ', [...Level::NAMES, ...Level::VALUES])),
+            };
         }
 
         $levelEnum = Level::tryFrom($level);
         if ($levelEnum === null) {
-            throw new InvalidArgumentException('Level "'.var_export($level, true).'" is not defined, use one of: '.implode(', ', Level::NAMES + Level::VALUES));
+            throw new InvalidArgumentException('Level "'.var_export($level, true).'" is not defined, use one of: '.implode(', ', [...Level::NAMES, ...Level::VALUES]));
         }
 
         return $levelEnum;

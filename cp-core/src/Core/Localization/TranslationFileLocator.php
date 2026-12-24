@@ -34,7 +34,7 @@ final class TranslationFileLocator
      */
     public function locales(): array
     {
-        return $this->localeProvider->getCodes();
+        return array_map(static fn ($l): string => $l->code, $this->localeProvider->getAllLocales());
     }
 
     /**
