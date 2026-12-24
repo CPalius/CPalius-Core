@@ -8,6 +8,7 @@ use App\Core\Localization\LocaleDefinition;
 use App\Core\Localization\LocaleProvider;
 use App\Core\Localization\Service\LocaleSwitchService;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 use Twig\Extension\RuntimeExtensionInterface;
 
@@ -24,6 +25,7 @@ final class LocaleRuntime implements RuntimeExtensionInterface
         private readonly LocaleSwitchService $localeSwitchService,
         private readonly RequestStack $requestStack,
         private readonly Environment $twig,
+        private readonly TranslatorInterface $translator,
     ) {
     }
 
@@ -35,6 +37,18 @@ final class LocaleRuntime implements RuntimeExtensionInterface
     public function locales(): array
     {
         return $this->localeProvider->getLocales();
+    }
+
+    /** @return list<LocaleDefinition> */
+    public function interfaceLocales(): array
+    {
+        return $this->localeProvider->getInterfaceLocales();
+    }
+
+    /** The language the panel chrome is being translated into. */
+    public function interfaceLocale(): string
+    {
+        return $this->translator->getLocale();
     }
 
     /**

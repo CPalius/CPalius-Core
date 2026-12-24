@@ -142,7 +142,7 @@ final class MenuAdminController extends AbstractController
             'menu' => $menu,
             'tree' => $this->buildGroupedTree($items, $defaultLocale),
             'parentChoices' => $this->parentChoiceRows($items, $defaultLocale),
-            'locales' => $this->localeProvider->getLocales(),
+            'locales' => $this->localeProvider->getAllLocales(),
             'defaultLocale' => $defaultLocale,
             'locations' => $this->menuLocations->all(),
         ]);
@@ -181,9 +181,8 @@ final class MenuAdminController extends AbstractController
 
         $anchor = null;
         $firstLabel = '';
-        $writtenLocales = [];
 
-        foreach ($this->localeProvider->getLocales() as $localeDef) {
+        foreach ($this->localeProvider->getAllLocales() as $localeDef) {
             $code = $localeDef->code;
             if (!isset($labels[$code])) {
                 continue;
@@ -209,15 +208,12 @@ final class MenuAdminController extends AbstractController
             }
 
             $this->entityManager->persist($item);
-            $writtenLocales[] = $code;
         }
 
         $this->entityManager->flush();
         $this->originCachePurger->purgeAll();
 
-        foreach ($writtenLocales as $locale) {
-            $this->invalidateMenuCache($menu, $locale);
-        }
+        $this->invalidateMenuCache($menu);
 
         $this->addFlash('success', $this->translator->trans('menu.admin.flash.item_added', ['label' => $firstLabel]));
 
@@ -228,14 +224,16 @@ final class MenuAdminController extends AbstractController
      * One-click copy of a menu item into another locale, linked in the same translation group.
      * Parent is remapped in the target locale when present; otherwise the copy becomes a root.
      */
-    #[Route('/items/{itemId}/translate/{locale}', name: 'translate_item', methods: ['POST'], requirements: ['itemId' => '\d+', 'locale' => '%cpalius.locales_pattern%'])]
+    #[Route('/items/{itemId}/translate/{locale}', name: 'translate_item', methods: ['POST'], requirements: ['itemId' => '\d+', 'locale' => '[a-z]{2,5}'])]
     public function translateItem(int $itemId, string $locale, Request $request): Response
     {
         $item = $this->findMenuItemOrFail($itemId);
         $this->assertValidCsrf($request, 'admin_menu_form');
 
         $menu = $item->getMenu();
-        $target = $this->localeProvider->resolve($locale);
+        // A menu label can exist in a language that only the interface is open in.
+        $codes = array_map(static fn ($l): string => $l->code, $this->localeProvider->getAllLocales());
+        $target = \in_array($locale, $codes, true) ? $locale : $this->localeProvider->getDefaultCode();
         $redirect = $this->redirectToRoute('admin_menus_edit', ['id' => $menu->getId()]);
 
         if ($target === $item->getLocale()) {
@@ -273,7 +271,7 @@ final class MenuAdminController extends AbstractController
         $this->entityManager->flush();
         $this->originCachePurger->purgeAll();
 
-        $this->invalidateMenuCache($menu, $target);
+        $this->invalidateMenuCache($menu);
 
         $this->addFlash('success', $this->translator->trans('cp.translation_tabs.linked_flash', [
             'name' => $item->getLabel(),
@@ -349,9 +347,8 @@ final class MenuAdminController extends AbstractController
         $icon = (string) $request->request->get('icon', '');
         $cssClass = (string) $request->request->get('css_class', '');
         $canonicalParent = $item->getParent();
-        $writtenLocales = [];
 
-        foreach ($this->localeProvider->getLocales() as $localeDef) {
+        foreach ($this->localeProvider->getAllLocales() as $localeDef) {
             $code = $localeDef->code;
             $label = $labels[$code] ?? null;
             $existing = $siblings[$code] ?? null;
@@ -368,7 +365,6 @@ final class MenuAdminController extends AbstractController
                 $existing->setNodeId($nodeId);
                 $existing->setOpenInNewTab($openInNewTab);
                 $existing->setLinkAttributes($rel, $icon, $cssClass);
-                $writtenLocales[] = $code;
                 continue;
             }
 
@@ -382,15 +378,12 @@ final class MenuAdminController extends AbstractController
             $translation->setSortOrder($item->getSortOrder());
             $translation->joinTranslationGroup($groupId);
             $this->entityManager->persist($translation);
-            $writtenLocales[] = $code;
         }
 
         $this->entityManager->flush();
         $this->originCachePurger->purgeAll();
 
-        foreach (array_unique($writtenLocales) as $locale) {
-            $this->invalidateMenuCache($menu, $locale);
-        }
+        $this->invalidateMenuCache($menu);
 
         $this->addFlash('success', $this->translator->trans('menu.admin.flash.item_updated'));
 
@@ -405,19 +398,15 @@ final class MenuAdminController extends AbstractController
 
         $menu = $item->getMenu();
         $allItems = $this->menuItemRepository->findAllByMenu($menu);
-        $locales = [];
 
         foreach ($this->translationSiblings($item, $allItems) as $sibling) {
-            $locales[] = $sibling->getLocale();
             $this->entityManager->remove($sibling);
         }
 
         $this->entityManager->flush();
         $this->originCachePurger->purgeAll();
 
-        foreach (array_unique($locales) as $locale) {
-            $this->invalidateMenuCache($menu, $locale);
-        }
+        $this->invalidateMenuCache($menu);
 
         $this->addFlash('success', $this->translator->trans('menu.admin.flash.item_deleted'));
 
@@ -440,7 +429,6 @@ final class MenuAdminController extends AbstractController
         /** @var list<array{itemId: int, parentId: ?int, sortOrder: int}> $payload */
         $payload = json_decode((string) $request->getContent(), true, flags: \JSON_THROW_ON_ERROR);
 
-        $affectedLocales = [];
         $allItems = $this->menuItemRepository->findAllByMenu($menu);
 
         foreach ($payload as $row) {
@@ -457,16 +445,13 @@ final class MenuAdminController extends AbstractController
             foreach ($this->translationSiblings($item, $allItems) as $sibling) {
                 $sibling->setParent($this->localeParent($parentCanonical, $sibling->getLocale(), $allItems));
                 $sibling->setSortOrder((int) $row['sortOrder']);
-                $affectedLocales[$sibling->getLocale()] = true;
             }
         }
 
         $this->entityManager->flush();
         $this->originCachePurger->purgeAll();
 
-        foreach (array_keys($affectedLocales) as $locale) {
-            $this->invalidateMenuCache($menu, $locale);
-        }
+        $this->invalidateMenuCache($menu);
 
         return new JsonResponse(['success' => true]);
     }
@@ -609,7 +594,7 @@ final class MenuAdminController extends AbstractController
         }
 
         $supported = [];
-        foreach ($this->localeProvider->getLocales() as $locale) {
+        foreach ($this->localeProvider->getAllLocales() as $locale) {
             $supported[$locale->code] = true;
         }
 
@@ -639,7 +624,7 @@ final class MenuAdminController extends AbstractController
         }
 
         $supported = [];
-        foreach ($this->localeProvider->getLocales() as $locale) {
+        foreach ($this->localeProvider->getAllLocales() as $locale) {
             $supported[$locale->code] = true;
         }
 
@@ -665,9 +650,12 @@ final class MenuAdminController extends AbstractController
         return $value !== '' && ctype_digit($value) ? (int) $value : null;
     }
 
-    private function invalidateMenuCache(Menu $menu, string $locale): void
+    /** Every cached tree carries the labels of all languages, so one edit stales all of them. */
+    private function invalidateMenuCache(Menu $menu): void
     {
-        $this->cacheApp->delete(FrontMenuRuntime::cacheKey($menu->getIdentifier(), $locale));
+        foreach ($this->localeProvider->getAllLocales() as $locale) {
+            $this->cacheApp->delete(FrontMenuRuntime::cacheKey($menu->getIdentifier(), $locale->code));
+        }
     }
 
     private function findMenuOrFail(int $id): Menu

@@ -60,7 +60,7 @@ final class Icon implements \Stringable
      */
     public static function isValidId(string $id): bool
     {
-        return (bool) preg_match('#^([a-z0-9]+(-[a-z0-9]+)*)(--[a-z0-9]+(-[a-z0-9]+)*)*$#', $id);
+        return (bool) preg_match('#^([a-z0-9]+(-[a-z0-9]+)*)(--[a-z0-9]+(-[a-z0-9]+)*)*$#D', $id);
     }
 
     /**
@@ -73,7 +73,7 @@ final class Icon implements \Stringable
      */
     public static function isValidName(string $name): bool
     {
-        return (bool) preg_match('#^([a-z0-9]+(-[a-z0-9]+)*)(:[a-z0-9]+(-[a-z0-9]+)*)*$#', $name);
+        return (bool) preg_match('#^([a-z0-9]+(-[a-z0-9]+)*)(:[a-z0-9]+(-[a-z0-9]+)*)*$#D', $name);
     }
 
     public function __construct(
@@ -131,7 +131,7 @@ final class Icon implements \Stringable
                 throw new \InvalidArgumentException(\sprintf('Attribute names must be string, "%s" given.', get_debug_type($name)));
             }
 
-            if (!ctype_alnum($name) && !str_contains($name, '-')) {
+            if (!preg_match('/^[a-zA-Z0-9_:.@-]+$/D', $name)) {
                 throw new \InvalidArgumentException(\sprintf('Invalid attribute name "%s".', $name));
             }
 

@@ -15,7 +15,9 @@ use Psalm\Internal\Codebase\TaintFlowGraph;
 use Psalm\Internal\Codebase\VariableUseGraph;
 use Psalm\Internal\DataFlow\DataFlowNode;
 use Psalm\Internal\DataFlow\TaintSource;
+use Psalm\Internal\Perf;
 use Psalm\Internal\Type\Comparator\UnionTypeComparator;
+use Psalm\Internal\Type\LiteralCast;
 use Psalm\Internal\Type\TypeCombiner;
 use Psalm\Issue\DuplicateArrayKey;
 use Psalm\Issue\InvalidArrayOffset;
@@ -210,7 +212,8 @@ final class ArrayAnalyzer
                         $good_types[] = new TLiteralInt(0);
                         $good_types[] = new TLiteralInt(1);
                     } elseif ($atomic_key_type instanceof TLiteralFloat) {
-                        $good_types[] = new TLiteralInt((int) $atomic_key_type->value);
+                        $int = LiteralCast::toInt($atomic_key_type->value);
+                        $good_types[] = $int === null ? new TInt : new TLiteralInt($int);
                     } elseif ($atomic_key_type instanceof TFloat) {
                         $good_types[] = new TInt;
                     } else {
@@ -536,6 +539,10 @@ final class ArrayAnalyzer
             ) {
                 $array_creation_info->property_types[$item_key_value] = $item_value_type;
             } else {
+                if ($item_key_value !== null && $array_creation_info->can_create_objectlike) {
+                    Perf\Collector::cap('shaped_array.size');
+                }
+
                 $array_creation_info->can_create_objectlike = false;
                 $array_creation_info->item_key_atomic_types = array_merge(
                     $array_creation_info->item_key_atomic_types,
@@ -552,6 +559,10 @@ final class ArrayAnalyzer
             ) {
                 $array_creation_info->property_types[$item_key_value] = Type::getMixed();
             } else {
+                if ($item_key_value !== null && $array_creation_info->can_create_objectlike) {
+                    Perf\Collector::cap('shaped_array.size');
+                }
+
                 $array_creation_info->can_create_objectlike = false;
                 $array_creation_info->item_key_atomic_types = array_merge(
                     $array_creation_info->item_key_atomic_types,

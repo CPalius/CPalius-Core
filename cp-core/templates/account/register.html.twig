@@ -84,7 +84,7 @@
                language every future mail is written in, so a site that added a
                third language must be able to offer it here. #}
             <select id="reg-locale" name="locale">
-                {% for locale in cp_locales() %}
+                {% for locale in cp_ui_locales() %}
                     <option value="{{ locale.code }}" {{ formValues.locale == locale.code ? 'selected' : '' }}>{{ locale.nativeName ?: locale.name }}</option>
                 {% endfor %}
             </select>

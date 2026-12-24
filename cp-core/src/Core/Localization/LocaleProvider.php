@@ -16,7 +16,7 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 final class LocaleProvider
 {
-    public const CACHE_KEY = 'cpalius.locales.active';
+    public const CACHE_KEY = 'cpalius.locales.usable';
 
     private const CACHE_TTL = 3600;
     private const EMPTY_DB_CACHE_TTL = 60;
@@ -37,11 +37,56 @@ final class LocaleProvider
     }
 
     /**
-     * Active locales, ordered by sortOrder.
+     * Public content languages (URLs, content queries), ordered by sortOrder.
      *
      * @return list<LocaleDefinition>
      */
     public function getLocales(): array
+    {
+        return array_values(array_filter($this->getAllLocales(), static fn (LocaleDefinition $l): bool => $l->isContent));
+    }
+
+    /**
+     * Languages an account or a panel can be read in.
+     *
+     * @return list<LocaleDefinition>
+     */
+    public function getInterfaceLocales(): array
+    {
+        $locales = array_values(array_filter($this->getAllLocales(), static fn (LocaleDefinition $l): bool => $l->isInterface));
+
+        return $locales !== [] ? $locales : $this->getLocales();
+    }
+
+    /** @return list<string> */
+    public function getInterfaceCodes(): array
+    {
+        return array_map(static fn (LocaleDefinition $l): string => $l->code, $this->getInterfaceLocales());
+    }
+
+    public function isInterfaceSupported(?string $code): bool
+    {
+        return $code !== null && \in_array($code, $this->getInterfaceCodes(), true);
+    }
+
+    /** Clamp to an interface language: the code itself, else the site default, else the first one. */
+    public function resolveInterface(?string $code): string
+    {
+        foreach ([$code, $this->getDefaultCode()] as $candidate) {
+            if ($this->isInterfaceSupported($candidate)) {
+                return (string) $candidate;
+            }
+        }
+
+        return $this->getInterfaceCodes()[0];
+    }
+
+    /**
+     * Content and interface languages together (translation files and editors).
+     *
+     * @return list<LocaleDefinition>
+     */
+    public function getAllLocales(): array
     {
         if ($this->memo !== null) {
             return $this->memo;
@@ -98,7 +143,7 @@ final class LocaleProvider
 
     public function getDefault(): LocaleDefinition
     {
-        $locales = $this->getLocales();
+        $locales = $this->getLocales() ?: $this->buildFallbackDefinitions();
 
         foreach ($locales as $locale) {
             if ($locale->isDefault) {
@@ -176,7 +221,7 @@ final class LocaleProvider
     {
         $definitions = [];
 
-        foreach ($this->localeRepository->findActive() as $locale) {
+        foreach ($this->localeRepository->findUsable() as $locale) {
             if (!$locale instanceof Locale) {
                 continue;
             }
@@ -187,6 +232,8 @@ final class LocaleProvider
                 nativeName: $locale->getNativeName(),
                 isDefault: $locale->isDefault(),
                 sortOrder: $locale->getSortOrder(),
+                isContent: $locale->isActive(),
+                isInterface: $locale->isInterface(),
             );
         }
 

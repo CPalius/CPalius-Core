@@ -20,7 +20,10 @@ use phpDocumentor\Reflection\Type as DocType;
 use phpDocumentor\Reflection\Types\Array_;
 use phpDocumentor\Reflection\Types\Collection;
 use phpDocumentor\Reflection\Types\Compound;
+use phpDocumentor\Reflection\Types\Expression;
 use phpDocumentor\Reflection\Types\Integer;
+use phpDocumentor\Reflection\Types\Intersection;
+use phpDocumentor\Reflection\Types\Iterable_;
 use phpDocumentor\Reflection\Types\Mixed_;
 use phpDocumentor\Reflection\Types\Null_;
 use phpDocumentor\Reflection\Types\Nullable;
@@ -65,6 +68,11 @@ final class PhpDocTypeHelper
         if ($varType instanceof Nullable) {
             $nullable = true;
             $varType = $varType->getActualType();
+        }
+
+        if ($this->isIntersection($varType)) {
+            // It's safer to fall back to other extractors here, as resolving intersection types correctly is not easy at the moment
+            return [];
         }
 
         if ($varType instanceof LegacyScalar || $varType instanceof Scalar) {
@@ -113,6 +121,10 @@ final class PhpDocTypeHelper
                 $type = $type->getActualType();
             }
 
+            if ($this->isIntersection($type)) {
+                return [];
+            }
+
             $varTypes[] = $type;
         }
 
@@ -143,6 +155,11 @@ final class PhpDocTypeHelper
             $varType = $varType->getActualType();
         }
 
+        if ($this->isIntersection($varType)) {
+            // It's safer to fall back to other extractors here, as resolving intersection types correctly is not easy at the moment
+            return null;
+        }
+
         if (!$varType instanceof Compound) {
             if ($varType instanceof Null_) {
                 $nullable = true;
@@ -171,6 +188,10 @@ final class PhpDocTypeHelper
             if ($type instanceof Nullable) {
                 $nullable = true;
                 $type = $type->getActualType();
+            }
+
+            if ($this->isIntersection($type)) {
+                return null;
             }
 
             $varTypes[] = $type;
@@ -247,6 +268,13 @@ final class PhpDocTypeHelper
             return new LegacyType($phpType, $nullable, $class, $collection, $keys, $values);
         }
 
+        if ($type instanceof Iterable_ && 'iterable' !== $docType) {
+            $collectionKeyTypes = $this->hasNoExplicitKeyType($type) ? null : $this->getTypes($type->getKeyType());
+            $collectionValueTypes = $this->getTypes($type->getValueType());
+
+            return new LegacyType(LegacyType::BUILTIN_TYPE_ITERABLE, $nullable, null, true, $collectionKeyTypes, $collectionValueTypes);
+        }
+
         // Cannot guess
         if (!$docType || 'mixed' === $docType) {
             return null;
@@ -267,19 +295,26 @@ final class PhpDocTypeHelper
             return new LegacyType(LegacyType::BUILTIN_TYPE_ARRAY, $nullable, null, true, $collectionKeyTypes, $collectionValueTypes);
         }
 
+        $docType = $this->normalizeType($docType);
+        [$phpType, $class] = $this->getPhpTypeAndClass($docType);
+
+        if ('array' === $docType) {
+            return new LegacyType(LegacyType::BUILTIN_TYPE_ARRAY, $nullable, null, true, null, null);
+        }
+
+        if (null === $class) {
+            return new LegacyType($phpType, $nullable, $class);
+        }
+
         if ($type instanceof PseudoType) {
             if ($type->underlyingType() instanceof Integer) {
                 return new LegacyType(LegacyType::BUILTIN_TYPE_INT, $nullable, null);
             } elseif ($type->underlyingType() instanceof String_) {
                 return new LegacyType(LegacyType::BUILTIN_TYPE_STRING, $nullable, null);
             }
-        }
 
-        $docType = $this->normalizeType($docType);
-        [$phpType, $class] = $this->getPhpTypeAndClass($docType);
-
-        if ('array' === $docType) {
-            return new LegacyType(LegacyType::BUILTIN_TYPE_ARRAY, $nullable, null, true, null, null);
+            // It's safer to fall back to other extractors here, as resolving pseudo types correctly is not easy at the moment
+            return null;
         }
 
         return new LegacyType($phpType, $nullable, $class);
@@ -368,6 +403,14 @@ final class PhpDocTypeHelper
             return Type::generic($type, ...$variableTypes);
         }
 
+        if ($docType instanceof Iterable_) {
+            if ('iterable' === $docTypeString) {
+                return Type::iterable();
+            }
+
+            return Type::iterable($this->getType($docType->getValueType()), $this->getType($docType->getKeyType()));
+        }
+
         if (!$docTypeString) {
             return null;
         }
@@ -448,7 +491,7 @@ final class PhpDocTypeHelper
         };
     }
 
-    private function hasNoExplicitKeyType(Array_|Collection $type): bool
+    private function hasNoExplicitKeyType(Array_|Collection|Iterable_ $type): bool
     {
         if (method_exists($type, 'getOriginalKeyType')) {
             return null === $type->getOriginalKeyType();
@@ -470,5 +513,10 @@ final class PhpDocTypeHelper
         }
 
         return ['object', ltrim($docType, '\\')];
+    }
+
+    private function isIntersection(DocType $type): bool
+    {
+        return $type instanceof Intersection || ($type instanceof Expression && $type->getValueType() instanceof Intersection);
     }
 }

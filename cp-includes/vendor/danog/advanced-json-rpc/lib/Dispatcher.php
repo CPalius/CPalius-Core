@@ -5,7 +5,10 @@ namespace AdvancedJsonRpc;
 
 use JsonMapper;
 use JsonMapper_Exception;
+use phpDocumentor\Reflection\DocBlock\Tags\Param;
 use phpDocumentor\Reflection\DocBlockFactory;
+use phpDocumentor\Reflection\DocBlockFactoryInterface;
+use phpDocumentor\Reflection\Type;
 use phpDocumentor\Reflection\Types;
 use ReflectionException;
 use ReflectionMethod;
@@ -13,34 +16,20 @@ use ReflectionNamedType;
 
 class Dispatcher
 {
-    /**
-     * @var object
-     */
-    private $target;
+    private readonly object $target;
+
+    private readonly string $delimiter;
 
     /**
-     * @var string
+     * @var array<string, ReflectionMethod>
      */
-    private $delimiter;
+    private array $methods = [];
 
-    /**
-     * method => ReflectionMethod[]
-     *
-     * @var ReflectionMethod
-     */
-    private $methods;
+    private readonly DocBlockFactoryInterface $docBlockFactory;
 
-    /**
-     * @var \phpDocumentor\Reflection\DocBlockFactory
-     */
-    private $docBlockFactory;
+    private readonly Types\ContextFactory $contextFactory;
 
-    /**
-     * @var \phpDocumentor\Reflection\Types\ContextFactory
-     */
-    private $contextFactory;
-
-    private JsonMapper $mapper;
+    private readonly JsonMapper $mapper;
 
     /**
      * @param object $target    The target object that should receive the method calls
@@ -78,10 +67,10 @@ class Dispatcher
         // For simple methods like initialize, shutdown, exit, this loop will simply not be entered and $obj will be
         // the target
         foreach ($parts as $part) {
-            if (!isset($obj->$part)) {
+            if (!isset($obj->{$part})) {
                 throw new Error("Method {$msg->method} is not implemented", ErrorCode::METHOD_NOT_FOUND);
             }
-            $obj = $obj->$part;
+            $obj = $obj->{$part};
         }
         if (!isset($this->methods[$msg->method])) {
             try {
@@ -141,7 +130,7 @@ class Dispatcher
                         }
                     } else if (is_array($value) && isset($docBlock)) {
                         // Get the array type from the DocBlock
-                        $type = $paramTags[$position]->getType();
+                        $type = $this->resolveParamTagType($paramTags, $parameters[$position]->getName(), $position);
                         // For union types, use the first one that is a class array (often it is SomeClass[]|null)
                         if ($type instanceof Types\Compound) {
                             for ($i = 0; $t = $type->get($i); $i++) {
@@ -169,7 +158,22 @@ class Dispatcher
             }
         }
         ksort($args);
-        $result = $obj->$fn(...$args);
-        return $result;
+        return $obj->$fn(...$args);
+    }
+
+    /**
+     * Finds the tag by parameter name, with a fallback to its position for tags without a matching name
+     *
+     * @param \phpDocumentor\Reflection\DocBlock\Tag[] $paramTags
+     */
+    private function resolveParamTagType(array $paramTags, string $name, int $position): ?Type
+    {
+        foreach ($paramTags as $paramTag) {
+            if ($paramTag instanceof Param && $paramTag->getVariableName() === $name) {
+                return $paramTag->getType();
+            }
+        }
+        $paramTag = $paramTags[$position] ?? null;
+        return $paramTag instanceof Param ? $paramTag->getType() : null;
     }
 }

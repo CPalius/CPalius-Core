@@ -1,0 +1,817 @@
+# Strings that left the core catalogue for the modules and themes in this release. A core update never
+# writes cp-content/modules or themes, so this keeps them readable until those are updated from the store.
+# Lowest priority: an extension's own file always wins. Delete in the next major release.
+studio.group.appearance: Görünüm
+studio.menu.menu_management: 'Menü Yönetimi'
+studio.blog.menu: Blog
+studio.blog.posts.menu: Yazılar
+studio.dashboard.create.post: '+ Yeni Blog Yazısı'
+studio.dashboard.create.page: '+ Yeni Sayfa'
+studio.dashboard.create.media: '+ Medya Ekle'
+studio.dashboard.create.menu: '+ Yeni Menü'
+studio.dashboard.type.blog: Blog
+studio.dashboard.type.page: Sayfa
+studio.dashboard.kind.blog_posts: Blog
+studio.dashboard.kind.pages: Sayfalar
+studio.dashboard.kind.blog_comments: 'Bekleyen yorumlar'
+studio.dashboard.kind.forum: Forum
+studio.dashboard.kind.roadmap: 'Yol Haritası'
+studio.dashboard.kind.seo: SEO
+studio.dashboard.kind.menu: Menü
+studio.dashboard.kind.media: Medya
+studio.dashboard.link.categories: 'Kategori Yönetimi'
+studio.dashboard.link.pages: 'Sayfa Yönetimi'
+studio.dashboard.link.seo: 'SEO Ayarları'
+studio.dashboard.link.menus: 'Menü Düzenleyici'
+media.index.header: 'Medya Kütüphanesi'
+media.index.search_placeholder: 'Dosya adına göre ara...'
+media.picker.upload_action: 'Yeni Medya Yükle'
+media.grid.empty: 'Henüz hiç medya yüklenmemiş.'
+media.grid.select: Seç
+media.grid.delete_confirm: 'Bu görseli silmek istediğinize emin misiniz?'
+menu.index.header: Menüler
+menu.index.create_action: 'Yeni Menü'
+menu.index.column.name: Ad
+menu.index.column.identifier: Tanımlayıcı
+menu.index.column.item_count: 'Öğe Sayısı'
+menu.index.empty: 'Henüz menü yok.'
+menu.create.header: 'Yeni Menü'
+menu.create.section_info: 'Menü Bilgileri'
+menu.create.name: Ad
+menu.create.name_placeholder: 'Üst Menü'
+menu.create.identifier: Tanımlayıcı
+menu.create.identifier_hint: 'Temada şu şekilde çağrılır:'
+menu.create.submit: 'Menüyü Oluştur'
+menu.edit.structure_title: 'Menü Yapısı'
+menu.edit.no_items: 'Henüz öğe eklenmedi. Sağdaki formu kullanarak başlayın.'
+menu.edit.add_item_title: 'Yeni Öğe Ekle'
+menu.edit.labels_help: 'Her aktif dil için ayrı etiket girin. Boş bırakılan dil o menüde görünmez.'
+menu.edit.label_field: Etiket
+menu.edit.external_url_placeholder: 'https://... veya /tr/blog'
+menu.edit.node_id_field: 'veya Sayfa / Yazı ID (Node)'
+menu.edit.node_id_placeholder: 'Boş bırakılırsa URL kullanılır'
+menu.edit.parent_field: 'Üst Öğe'
+menu.edit.parent_none: 'Ana menü seviyesi'
+menu.edit.open_in_new_tab: 'Yeni sekmede aç'
+menu.edit.add_item_submit: 'Öğeyi Ekle'
+menu.edit.update_submit: Kaydet
+menu.edit.delete_confirm: 'Bu menü öğesini tüm dilleriyle silmek istediğinize emin misiniz?'
+account.profile.edit_link: 'Hesabımı Düzenle'
+account.profile.section_notifications: 'Forum Bildirimleri'
+account.profile.notifications_hint: 'Reputation bildirimleri her zaman gönderilir; diğerleri buradan kapatılabilir.'
+account.profile.notif_reply: 'Açtığım konuya yanıt'
+account.profile.notif_thread: 'Katıldığım konuya yeni mesaj'
+account.profile.notif_quote: 'Mesajım alıntılandığında'
+account.profile.notif_reaction: 'Mesajım beğenildiğinde'
+account.profile.notif_dislike: 'Mesajım beğenilmediğinde'
+account.profile.notif_mention: '@ bahsedildiğimde'
+account.profile.notif_watch: 'Takip ettiğim konuda yeni ileti'
+website.nav.account_settings: 'Hesap Ayarları'
+blog.posts.error.view_denied: 'Blog yazılarını görüntüleme yetkiniz yok.'
+blog.posts.error.create_denied: 'Blog yazısı oluşturma yetkiniz yok.'
+blog.posts.error.edit_denied: 'Bu yazıyı düzenleme yetkiniz yok.'
+blog.posts.error.publish_denied: 'Bu yazıyı yayınlama yetkiniz yok.'
+blog.posts.error.delete_denied: 'Bu yazıyı silme yetkiniz yok.'
+blog.posts.error.not_found: 'Blog yazısı bulunamadı.'
+blog.posts.flash.created: '"{title}" yazısı oluşturuldu.'
+blog.posts.flash.updated: '"{title}" yazısı güncellendi.'
+blog.posts.flash.published: '"{title}" yayınlandı.'
+blog.posts.flash.trashed: '"{title}" çöp kutusuna taşındı.'
+blog.posts.form.translation_locked_hint: 'Önce bu yazıyı kaydedin, sonra diğer dillere çeviri ekleyebilirsiniz.'
+blog.posts.sub_type.makale: Makale
+blog.posts.sub_type.proje: Proje
+blog.posts.sub_type.yazilim: Yazılım
+blog.posts.sub_type.not: Not
+blog.tags.error.name_required: 'Etiket adı zorunludur.'
+blog.tags.error.already_exists: '"{name}" etiketi zaten mevcut.'
+blog.tags.flash.created: '"{name}" etiketi oluşturuldu.'
+blog.tags.flash.updated: '"{name}" etiketi güncellendi.'
+blog.tags.flash.deleted: '"{name}" etiketi silindi.'
+blog.tags.error.not_found: 'Etiket bulunamadı.'
+blog.categories.error.name_required: 'Kategori adı zorunludur.'
+blog.categories.flash.created: '"{name}" kategorisi oluşturuldu.'
+blog.categories.flash.updated: '"{name}" kategorisi güncellendi.'
+blog.categories.flash.deleted: '"{name}" kategorisi silindi.'
+blog.categories.error.not_found: 'Kategori bulunamadı.'
+blog.front.archive.all_posts_heading: 'Tüm Yazılar'
+blog.front.error.category_not_found: 'Kategori bulunamadı.'
+blog.front.unavailable.translation_heading: 'Bu yazı seçilen dilde yok'
+blog.front.unavailable.not_found_heading: 'Blog yazısı bulunamadı'
+blog.front.archive.month_heading: '{month} {year} Arşivi'
+blog.front.month.1: Ocak
+blog.front.month.2: Şubat
+blog.front.month.3: Mart
+blog.front.month.4: Nisan
+blog.front.month.5: Mayıs
+blog.front.month.6: Haziran
+blog.front.month.7: Temmuz
+blog.front.month.8: Ağustos
+blog.front.month.9: Eylül
+blog.front.month.10: Ekim
+blog.front.month.11: Kasım
+blog.front.month.12: Aralık
+menu.admin.error.name_identifier_required: 'Ad ve tanımlayıcı zorunludur.'
+menu.admin.error.identifier_taken: '"{identifier}" tanımlayıcısı zaten kullanılıyor.'
+menu.admin.flash.created: '"{name}" menüsü oluşturuldu.'
+menu.admin.error.label_required: 'Etiket zorunludur.'
+menu.admin.flash.item_added: '"{label}" öğesi eklendi.'
+menu.admin.flash.item_updated: 'Menü öğesi güncellendi.'
+menu.admin.flash.item_deleted: 'Menü öğesi silindi.'
+menu.admin.error.not_found: 'Menü bulunamadı.'
+menu.admin.error.item_not_found: 'Menü öğesi bulunamadı.'
+media.admin.error.no_file: 'Yüklenecek dosya bulunamadı.'
+media.admin.error.unsupported_type: 'Desteklenmeyen dosya türü: "{mimeType}". İzin verilen türler: {allowed}.'
+media.admin.error.upload_failed: 'Dosya yüklenemedi. Dosya bozuk olabilir veya sunucu yükleme sınırlarını aşıyor olabilir. Lütfen tekrar deneyin.'
+media.admin.error.not_found: 'Görsel bulunamadı.'
+media.admin.flash.deleted: '"{name}" silindi. Bu görsel başka içeriklerde kullanılıyor olabilir.'
+studio.forum.moderation.report_resolved: 'Rapor çözüldü olarak işaretlendi.'
+studio.forum.moderation.report_dismissed: 'Rapor reddedildi.'
+studio.forum.moderation.post_deleted_report_closed: 'Mesaj silindi ve rapor kapatıldı.'
+studio.forum.moderation.report_not_found: 'Rapor bulunamadı.'
+studio.forum.sections.created: '"{title}" bölümü oluşturuldu.'
+studio.forum.sections.updated: '"{title}" bölümü güncellendi.'
+studio.forum.sections.deleted_named: '"{title}" silindi.'
+studio.forum.sections.delete.header: 'Yapı Kaydını Sil'
+studio.forum.sections.delete.back: 'Listeye Dön'
+studio.forum.sections.delete.intro: 'Aşağıdaki kaydı silmek üzeresiniz. Bu işlem geri alınamaz.'
+studio.forum.sections.delete.impact_title: 'Silme etkisi'
+studio.forum.sections.delete.child_sections: 'Alt kayıt'
+studio.forum.sections.delete.blocked_title: 'Bu kayıt silinemez'
+studio.forum.sections.delete.blocked_body: 'Altında {count} alt kayıt var. Üst kayıtları doğrudan silemezsiniz — önce en alttaki kayıtlardan başlayarak alt yapıyı silin veya taşıyın.'
+studio.forum.sections.delete.blocked_children: 'Silme engellendi: altında {count} alt kayıt var.'
+studio.forum.sections.delete.danger_title: 'Kalıcı veri kaybı'
+studio.forum.sections.delete.danger_body: 'Bu kayıtla birlikte {topics} konu ve {posts} mesaj kalıcı olarak silinecek.'
+studio.forum.sections.delete.empty_body: 'Bu kayıtta doğrudan konu/mesaj yok; yine de işlem geri alınamaz.'
+studio.forum.sections.delete.confirm_checkbox: 'Bu kaydı kalıcı olarak silmek istediğimi anlıyorum.'
+studio.forum.sections.delete.confirm_title_label: 'Onay için kayıt başlığını yazın'
+studio.forum.sections.delete.confirm_title_hint: 'Devam etmek için tam olarak şunu yazın: {title}'
+studio.forum.sections.delete.confirm_required: 'Silme işlemini onaylamanız gerekiyor.'
+studio.forum.sections.delete.title_mismatch: 'Onay başlığı kayıt adıyla eşleşmiyor.'
+studio.forum.sections.delete.submit: 'Kalıcı Olarak Sil'
+studio.forum.sections.resynced: 'Bölüm istatistikleri senkronize edildi.'
+studio.forum.sections.not_found: 'Bölüm bulunamadı.'
+studio.forum.sections.title_code_required: 'Başlık ve kod zorunludur.'
+studio.forum.sections.error.translation_exists: '"{title}" kaydının {locale} çevirisi zaten var.'
+studio.forum.sections.error.code_taken: '"{code}" kodu {locale} dilinde zaten kullanılıyor.'
+studio.forum.sections.error.slug_taken: '"{slug}" adresi {locale} dilinde zaten kullanılıyor.'
+studio.forum.topics.not_found: 'Konu bulunamadı.'
+studio.forum.topics.deleted: 'Konu silindi.'
+studio.forum.csrf_invalid: 'Geçersiz güvenlik jetonu.'
+studio.forum.members.rank_updated: 'Rütbe güncellendi.'
+studio.forum.members.reason_required: 'Yasaklama/susturma nedeni zorunludur.'
+studio.forum.members.user_banned: '{name} forumdan yasaklandı.'
+studio.forum.members.user_muted: '{name} susturuldu.'
+studio.forum.members.restriction_removed: 'Kısıtlama kaldırıldı.'
+studio.forum.members.record_not_found: 'Kayıt bulunamadı.'
+studio.forum.members.not_found: 'Üye bulunamadı.'
+studio.forum.prefixes.label_required: 'Etiket zorunludur.'
+studio.forum.prefixes.created: '"{label}" ön eki oluşturuldu.'
+studio.forum.prefixes.updated: 'Ön ek güncellendi.'
+studio.forum.prefixes.deleted: 'Ön ek silindi.'
+studio.forum.prefixes.not_found: 'Ön ek bulunamadı.'
+studio.forum.ranks.label_required: 'Etiket zorunludur.'
+studio.forum.ranks.created: '"{label}" rütbesi oluşturuldu.'
+studio.forum.ranks.updated: 'Rütbe güncellendi.'
+studio.forum.ranks.deleted: 'Rütbe silindi.'
+studio.forum.ranks.not_found: 'Rütbe bulunamadı.'
+studio.forum.settings.csrf_invalid: 'Geçersiz CSRF token.'
+studio.forum.settings.invalid_number: '"{label}" için geçersiz sayı: {value}'
+studio.forum.settings.updated: 'Forum ayarları güncellendi.'
+studio.forum.dashboard.header: 'Forum Yönetimi'
+studio.forum.dashboard.action.members: Üyeler
+studio.forum.dashboard.action.sections: Bölümler
+studio.forum.dashboard.stat.total_topics: 'Toplam Konu'
+studio.forum.dashboard.stat.total_posts: 'Toplam Mesaj'
+studio.forum.dashboard.stat.section_count: 'Bölüm Sayısı'
+studio.forum.dashboard.column.author: Yazar
+studio.forum.dashboard.column.date: Tarih
+studio.forum.dashboard.attention.held: 'Bekleyen onay'
+studio.forum.dashboard.attention.reports: 'Açık raporlar'
+studio.forum.dashboard.attention.bans: 'Aktif yasaklar'
+studio.forum.dashboard.health.header: 'Pano sağlığı'
+studio.forum.dashboard.health.last_post: 'Son mesaj'
+studio.forum.dashboard.health.anonymous: Anonim
+studio.forum.dashboard.health.no_activity: 'Henüz mesaj yok.'
+studio.forum.dashboard.shortcuts.header: Kısayollar
+studio.forum.dashboard.shortcut.structure: Yapı
+studio.forum.dashboard.shortcut.structure_desc: 'Bölümler, ön ekler ve duyurular.'
+studio.forum.dashboard.shortcut.permissions: Yetkiler
+studio.forum.dashboard.shortcut.permissions_desc: 'ACL matrisi ve yerel moderatörler.'
+studio.forum.dashboard.shortcut.moderation: Moderasyon
+studio.forum.dashboard.shortcut.moderation_desc: 'Kuyruk, raporlar ve ban filtreleri.'
+studio.forum.dashboard.shortcut.people: İnsan
+studio.forum.dashboard.shortcut.people_desc: 'Üyeler, rütbeler ve kişi yasakları.'
+studio.forum.dashboard.shortcut.settings: Ayarlar
+studio.forum.dashboard.shortcut.settings_desc: 'Motor, postbit ve bakım kartları.'
+studio.forum.members.header: 'Forum Üyeleri'
+studio.forum.members.action.dashboard: 'Panele Dön'
+studio.forum.members.column.member: Üye
+studio.forum.members.column.rank: Rütbe
+studio.forum.members.column.topics: Konular
+studio.forum.members.column.posts: Mesajlar
+studio.forum.members.column.status: Durum
+studio.forum.members.rank_select.automatic: Otomatik
+studio.forum.members.status.banned: Yasaklı
+studio.forum.members.status.muted: Susturulmuş
+studio.forum.members.status.normal: Normal
+studio.forum.members.action.remove: Kaldır
+studio.forum.members.action.ban_mute: Yasakla/Sustur
+studio.forum.members.reason_placeholder: Neden
+studio.forum.members.duration_placeholder: 'Süre (gün, boş = süresiz)'
+studio.forum.members.action.apply: Uygula
+studio.forum.members.pagination.previous: Önceki
+studio.forum.members.pagination.next: Sonraki
+studio.forum.members.empty_assigned: 'Henüz mesaj atan üye yok.'
+studio.forum.members.ip: IP
+studio.forum.members.email: E-posta
+studio.forum.members.ban.form_header: 'Üye yasağı'
+studio.forum.members.ban.user_id: 'Üye numarası'
+studio.forum.members.ban.type: Tür
+studio.forum.members.ban.active_header: 'Aktif yasaklar'
+studio.forum.members.ban.empty: 'Aktif yasak yok.'
+studio.forum.members.ban.unknown: Bilinmiyor
+studio.forum.members.action.assign_rank: Ata
+studio.forum.members.type.mute_hint: 'Sustur (yazamaz)'
+studio.forum.members.type.ban_hint: 'Yasakla (giremez)'
+studio.forum.members.action.edit: 'Üyeyi düzenle'
+studio.forum.members.action.back_list: 'Üye listesine dön'
+studio.forum.members.updated: '{name} güncellendi.'
+studio.forum.members.edit.header: 'Üyeyi düzenle — {name}'
+studio.forum.members.edit.section.account: Hesap
+studio.forum.members.edit.section.profile: Profil
+studio.forum.members.edit.section.title: 'Özel başlık'
+studio.forum.members.edit.section.title_hint: 'Konu mesajlarında ve profilde kullanıcı adının altında görünür. Boş bırakılırsa gizlenir.'
+studio.forum.members.edit.email: E-posta
+studio.forum.members.edit.username: 'Kullanıcı adı'
+studio.forum.members.edit.first_name: Ad
+studio.forum.members.edit.last_name: Soyad
+studio.forum.members.edit.status: 'Hesap durumu'
+studio.forum.members.edit.status.active: Aktif
+studio.forum.members.edit.status.inactive: Pasif
+studio.forum.members.edit.status.banned: Yasaklı
+studio.forum.members.edit.password: 'Yeni parola'
+studio.forum.members.edit.password_hint: 'Mevcut parolayı korumak için boş bırakın'
+studio.forum.members.edit.location: Konum
+studio.forum.members.edit.rank: 'Forum rütbesi'
+studio.forum.members.edit.bio: Biyografi
+studio.forum.members.edit.signature: İmza
+studio.forum.members.edit.custom_title: 'Özel başlık'
+studio.forum.members.edit.custom_title_color: 'Başlık rengi'
+studio.forum.members.edit.custom_title_style: 'Başlık stili'
+studio.forum.members.edit.custom_title_icon: 'Başlık ikonu (Bootstrap Icons)'
+studio.forum.members.edit.style.plain: 'Düz metin'
+studio.forum.members.edit.style.bold: Kalın
+studio.forum.members.edit.style.badge: Rozet
+studio.forum.members.edit.save: Kaydet
+studio.forum.members.edit.cancel: İptal
+studio.forum.members.error.email_invalid: 'Geçerli bir e-posta adresi girin.'
+studio.forum.members.error.email_taken: 'Bu e-posta adresi zaten kullanılıyor.'
+studio.forum.members.error.username_invalid: 'Kullanıcı adı yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir.'
+studio.forum.members.error.username_taken: 'Bu kullanıcı adı zaten kullanılıyor.'
+studio.forum.members.error.status_invalid: 'Geçersiz hesap durumu.'
+studio.forum.members.error.password_short: 'Parola en az 8 karakter olmalıdır.'
+studio.forum.moderation.header: 'Moderasyon Kuyruğu'
+studio.forum.moderation.action.dashboard: 'Panele Dön'
+studio.forum.moderation.column.post: Mesaj
+studio.forum.moderation.column.topic_section: 'Konu / Bölüm'
+studio.forum.moderation.column.reporter: Raporlayan
+studio.forum.moderation.column.reason: Neden
+studio.forum.moderation.column.date: Tarih
+studio.forum.moderation.empty: 'Açık rapor yok — kuyruk temiz.'
+studio.forum.moderation.action.dismiss: Reddet
+studio.forum.moderation.action.resolve: Çözüldü
+studio.forum.moderation.action.delete_post: 'Mesajı Sil'
+studio.forum.moderation.delete_post_confirm: 'Mesaj kalıcı olarak silinsin mi?'
+studio.forum.moderation.reporter_fallback: —
+studio.forum.moderation.bulk_done: '{count} konu güncellendi.'
+studio.forum.moderation.merge_target_required: 'Birleştirme için hedef konu ID gerekli.'
+studio.forum.moderation.merge_sources_required: 'Hedef dışında en az bir kaynak konu seçin.'
+studio.forum.moderation.bulk.header: 'Toplu moderasyon ve silinen konuları geri getir'
+studio.forum.moderation.deleted.empty: 'Silinmiş konu yok.'
+studio.forum.moderation.deleted.badge: Silindi
+studio.forum.moderation.bulk.restore: 'Geri getir'
+studio.forum.moderation.bulk.lock: Kilitle
+studio.forum.moderation.bulk.unlock: 'Kilidi aç'
+studio.forum.moderation.bulk.sticky: Sabitle
+studio.forum.moderation.bulk.unsticky: 'Sabiti kaldır'
+studio.forum.moderation.bulk.move: 'Foruma taşı'
+studio.forum.moderation.bulk.delete: Soft-delete
+studio.forum.moderation.bulk.keep_redirect: 'Yönlendirme bırak'
+studio.forum.moderation.bulk.apply: Uygula
+studio.forum.prefixes.form.css_class: 'CSS sınıfı'
+studio.forum.prefixes.form.css_class_none: '— Yok (renk kullan) —'
+studio.forum.sections.form.node_type: 'CPalius Forum Engine düğüm türü'
+studio.forum.sections.form.node_type.category: Kategori
+studio.forum.sections.form.node_type.forum: Forum
+studio.forum.sections.form.node_type.link: Bağlantı
+studio.forum.sections.form.node_type_hint: 'category = konteyner, forum = konu açılır, link = dış URL.'
+studio.forum.sections.form.link_url: "Bağlantı URL'si"
+studio.forum.sections.form.required_capability: 'Gerekli yetenek (capability)'
+studio.forum.sections.form.required_capability_hint: 'Boş bırakılırsa herkese açık. Örn: forum.view'
+studio.forum.sections.index.action.move_up: Yukarı
+studio.forum.sections.index.action.move_down: Aşağı
+studio.forum.prefixes.form.edit_header: 'Ön Eki Düzenle'
+studio.forum.prefixes.form.create_header: 'Yeni Ön Ek'
+studio.forum.prefixes.form.label: Etiket
+studio.forum.prefixes.form.color: Renk
+studio.forum.prefixes.form.sort_order: Sıra
+studio.forum.prefixes.form.save: Kaydet
+studio.forum.prefixes.form.cancel: Vazgeç
+studio.forum.prefixes.index.header: 'Konu Ön Ekleri'
+studio.forum.prefixes.index.action.dashboard: 'Panele Dön'
+studio.forum.prefixes.index.action.new: 'Yeni Ön Ek'
+studio.forum.prefixes.index.column.label: Etiket
+studio.forum.prefixes.index.column.color: Renk
+studio.forum.prefixes.index.column.sort_order: Sıra
+studio.forum.prefixes.index.empty: 'Henüz ön ek yok.'
+studio.forum.prefixes.index.delete_confirm: 'Silinsin mi?'
+studio.forum.ranks.form.edit_header: 'Rütbeyi Düzenle'
+studio.forum.ranks.form.create_header: 'Yeni Rütbe'
+studio.forum.ranks.form.label: Etiket
+studio.forum.ranks.form.color: Renk
+studio.forum.ranks.form.icon: İkon
+studio.forum.ranks.form.icon_hint: '(Bootstrap Icons sınıfı)'
+studio.forum.ranks.form.icon_placeholder: 'ör. bi-star'
+studio.forum.ranks.form.min_posts: 'Minimum Mesaj Sayısı'
+studio.forum.ranks.form.min_posts_hint: '(boş = sadece elle atanır)'
+studio.forum.ranks.form.sort_order: Sıra
+studio.forum.ranks.form.save: Kaydet
+studio.forum.ranks.form.cancel: Vazgeç
+studio.forum.ranks.index.header: 'Kullanıcı Rütbeleri'
+studio.forum.ranks.index.action.dashboard: 'Panele Dön'
+studio.forum.ranks.index.action.new: 'Yeni Rütbe'
+studio.forum.ranks.index.column.rank: Rütbe
+studio.forum.ranks.index.column.assignment: Atama
+studio.forum.ranks.index.column.sort_order: Sıra
+studio.forum.ranks.index.empty: 'Henüz rütbe yok.'
+studio.forum.ranks.index.automatic: 'Otomatik — {minPosts}+ mesaj'
+studio.forum.ranks.index.manual: 'Elle atanır'
+studio.forum.ranks.index.delete_confirm: 'Silinsin mi?'
+studio.forum.sections.form.edit_header: 'Yapı Düzenle'
+studio.forum.sections.form.create_header: 'Yeni Forum Yapısı'
+studio.forum.sections.form.title: Başlık
+studio.forum.sections.form.code: 'Kod (dil başına benzersiz)'
+studio.forum.sections.form.slug: 'Slug (URL)'
+studio.forum.sections.form.slug_placeholder: 'Boş bırakılırsa başlıktan üretilir'
+studio.forum.sections.form.parent: 'Üst Kayıt'
+studio.forum.sections.form.parent_none: '— Yok (yalnızca Bölüm için) —'
+studio.forum.sections.form.sort_order: Sıra
+studio.forum.sections.form.icon: İkon
+studio.forum.sections.form.icon_hint: '(Bootstrap Icons)'
+studio.forum.sections.form.icon_placeholder: 'ör. bi-mortarboard, bi-code-slash'
+studio.forum.sections.form.description: Açıklama
+studio.forum.sections.form.save: Kaydet
+studio.forum.sections.form.cancel: İptal
+studio.forum.sections.form.level: Seviye
+studio.forum.sections.form.level_hint: 'Forum → Bölüm → Kategori → Alt Kategori'
+studio.forum.sections.form.level.division: 'Bölüm (en üst grup)'
+studio.forum.sections.form.level.category: 'Kategori (bölüm altı)'
+studio.forum.sections.form.level.subcategory: 'Alt Kategori (konu açılan pano)'
+studio.forum.sections.form.parent_hint_division: 'Bölüm en üst seviyededir; üst kayıt seçilmez.'
+studio.forum.sections.form.parent_hint_category: 'Yalnızca mevcut bölümler listelenir.'
+studio.forum.sections.form.parent_hint_subcategory: 'Mevcut bölüm ve kategoriler listelenir.'
+studio.forum.sections.form.parent_empty_category: 'Önce en az bir bölüm oluşturmalısınız.'
+studio.forum.sections.form.parent_empty_subcategory: 'Önce bir bölüm veya kategori oluşturmalısınız.'
+studio.forum.sections.index.header: 'Forum Yapısı'
+studio.forum.sections.index.action.dashboard: 'Panele Dön'
+studio.forum.sections.index.action.new: 'Yeni Kayıt'
+studio.forum.sections.index.hierarchy_hint_label: 'Hiyerarşi:'
+studio.forum.sections.index.hierarchy_hint: 'Forum → Bölüm → Kategori → Alt Kategori. Konular yalnızca <em>Alt Kategori</em> seviyesinde açılır.'
+studio.forum.sections.index.column.title: Yapı
+studio.forum.sections.index.column.type: Tip
+studio.forum.sections.index.column.slug: Slug
+studio.forum.sections.index.column.topics: Konular
+studio.forum.sections.index.column.posts: Mesajlar
+studio.forum.sections.index.empty_tree: 'Henüz forum yapısı tanımlanmamış.'
+studio.forum.sections.index.action.view: Görüntüle
+studio.forum.settings.index.header: 'Forum Ayarları'
+studio.forum.settings.index.enabled: Etkin
+studio.forum.settings.index.no_settings: 'Bu modülde tanımlı ayar yok.'
+studio.forum.settings.index.save: Kaydet
+studio.forum.settings.hub.back: 'Ayarlar hubına dön'
+studio.forum.settings.hub.board: Pano
+studio.forum.settings.hub.conversation: Yazışma
+studio.forum.settings.hub.people: İnsan
+studio.forum.settings.hub.appearance: Görünüm
+studio.forum.settings.hub.maintenance: Bakım
+studio.forum.settings.card.home: 'Ana sayfa ve SEO'
+studio.forum.settings.card.home_desc: 'Forum başlığı, açıklama ve ana sayfa metinleri.'
+studio.forum.settings.card.activity: 'Son olaylar'
+studio.forum.settings.card.activity_desc: 'Ana sayfadaki son konu, mesaj ve üye sekmeleri.'
+studio.forum.settings.card.engine: 'Forum motoru'
+studio.forum.settings.card.engine_desc: 'Sayfalama, eklenti, anket, taslak ve onay kuyruğu.'
+studio.forum.settings.card.antibump: Anti-bump
+studio.forum.settings.card.antibump_desc: 'Aynı yazarın üst üste yanıtında konuyu yukarı taşıma.'
+studio.forum.settings.card.member: 'Üye tercihleri'
+studio.forum.settings.card.member_desc: 'İmza, kelime filtresi ve üye görünürlüğü.'
+studio.forum.settings.card.warnings: 'Uyarı eşiği'
+studio.forum.settings.card.warnings_desc: 'Otomatik sessize alma veya yasak eşiği.'
+studio.forum.settings.card.reputation: İtibar
+studio.forum.settings.card.reputation_desc: 'Üyeler arası itibar puanı.'
+studio.forum.settings.card.notifications: Bildirimler
+studio.forum.settings.card.notifications_desc: 'Forum bildirimlerinin açık veya kapalı olması.'
+studio.forum.settings.card.postbit: 'Postbit tasarımı'
+studio.forum.settings.card.postbit_desc: 'Mesaj yanındaki yazar kutusunun blokları ve sırası.'
+studio.forum.settings.card.censor: 'Kelime sansürü'
+studio.forum.settings.card.censor_desc: 'Yasaklı kelimeler ve yerine yazılacak metin.'
+studio.forum.settings.card.maintenance: 'Analiz ve bakım'
+studio.forum.settings.card.maintenance_desc: 'Canlı istatistikler ve sayaç sağlığı.'
+studio.blog.settings.menu: Ayarlar
+studio.blog.settings.index.header: 'Blog Ayarları'
+studio.blog.settings.index.action.posts: 'Yazılara Dön'
+studio.blog.settings.index.enabled: Etkin
+studio.blog.settings.index.no_settings: 'Bu modülde tanımlı ayar yok.'
+studio.blog.settings.index.save: Kaydet
+studio.blog.settings.csrf_invalid: 'Geçersiz CSRF token.'
+studio.blog.settings.invalid_number: '"{label}" için geçersiz sayı: {value}'
+studio.blog.settings.saved: 'Blog ayarları kaydedildi.'
+studio.blog.settings.group.general: Genel
+studio.blog.settings.group.hero: 'Hero / Üst Alan'
+studio.blog.settings.group.showcase: Vitrin
+studio.blog.settings.group.comments: Yorumlar
+studio.blog.settings.group.related: 'İlgili Yazılar'
+studio.blog.settings.captcha.active: "CPalius'ta {name} aktif. Yorumlarda bu captcha kullanılacak."
+studio.blog.settings.captcha.math: 'Sistemde Cloudflare Turnstile, Google reCAPTCHA veya hCaptcha tanımlı değil. Yorumlarda matematik captcha kullanılacak.'
+studio.blog.settings.captcha.hint: "Önce AACP'de seçili sağlayıcı (anahtarları doluysa) kullanılır; yoksa sırayla Cloudflare, Google, hCaptcha denenir."
+studio.blog.settings.captcha.configure: "Captcha sağlayıcısını AACP → Sistem → Güvenlik'ten yönet"
+studio.blog.settings.pick_image: 'Görsel Seç'
+studio.blog.settings.hero_image_placeholder: 'Asset ID (medya kütüphanesinden seçin)'
+studio.blog.settings.hero_image_selected: 'Seçili asset: {id}'
+studio.forum.topics.index.header: 'Konu Yönetimi'
+studio.forum.topics.index.action.dashboard: 'Panele Dön'
+studio.forum.topics.index.search_placeholder: 'Konu başlığında ara...'
+studio.forum.topics.index.action.search: Ara
+studio.forum.topics.index.column.topic: Konu
+studio.forum.topics.index.column.section: Bölüm
+studio.forum.topics.index.column.starter: Başlatan
+studio.forum.topics.index.column.status: Durum
+studio.forum.topics.index.column.prefix: 'Ön Ek'
+studio.forum.topics.index.empty: 'Konu bulunamadı.'
+studio.forum.topics.index.post_count_suffix: mesaj
+studio.forum.topics.index.view_count_suffix: görüntülenme
+studio.forum.topics.index.status.sticky: Sabit
+studio.forum.topics.index.status.locked: Kilitli
+studio.forum.topics.index.status.private: Özel
+studio.forum.topics.index.prefix_none: '— Yok —'
+studio.forum.topics.index.action.assign_prefix: Ata
+studio.forum.topics.index.action.unsticky: 'Sabit Kaldır'
+studio.forum.topics.index.action.sticky: Sabitle
+studio.forum.topics.index.action.unlock: Aç
+studio.forum.topics.index.action.lock: Kilitle
+studio.forum.topics.index.delete_confirm: 'Konu silinsin mi?'
+studio.forum.topics.index.pagination.previous: Önceki
+studio.forum.topics.index.pagination.next: Sonraki
+site.forum.section.topics_not_allowed: 'Bu bölümde konu açılamaz.'
+site.forum.new_topic.title_body_required: 'Konu başlığı ve mesaj zorunludur.'
+site.forum.reply.body_required: 'Mesaj boş olamaz.'
+site.forum.reply.added: 'Yanıtınız eklendi.'
+site.forum.edit_post.access_denied: 'Bu mesajı düzenleme yetkiniz yok.'
+site.forum.edit_post.title_body_required: 'Başlık ve mesaj zorunludur.'
+site.forum.edit_post.updated: 'Mesaj güncellendi.'
+site.forum.delete_post.access_denied: 'Bu mesajı silme yetkiniz yok.'
+site.forum.delete_post.deleted: 'Mesaj silindi.'
+site.forum.moderate.invalid_target_section: 'Geçersiz hedef bölüm.'
+site.forum.moderate.already_in_section: 'Konu zaten bu bölümde.'
+site.forum.moderate.topic_moved: 'Konu "{title}" bölümüne taşındı.'
+site.forum.moderate.invalid_action: 'Geçersiz moderasyon eylemi.'
+site.forum.moderate.topic_deleted: 'Konu silindi.'
+site.forum.moderate.topic_updated: 'Konu güncellendi.'
+site.forum.topic_locked: 'Bu konu kilitli.'
+site.forum.report.reason_required: 'Rapor nedeni boş olamaz.'
+site.forum.report.already_reported: 'Bu mesajı zaten raporladınız.'
+site.forum.report.submitted: 'Mesaj moderatörlere bildirildi.'
+site.forum.section_not_found: 'Forum bölümü bulunamadı.'
+site.forum.topic_not_found: 'Konu bulunamadı.'
+site.forum.post_not_found: 'Mesaj bulunamadı.'
+site.forum.private_topic_denied: 'Bu özel konuyu görüntüleme yetkiniz yok.'
+site.forum.guest_view_denied: 'Forum ziyaretçilere kapalı. Lütfen giriş yapın.'
+site.forum.section.locked: 'Bu forum kilitli; yeni konu açılamaz.'
+site.forum.section.cannot_create_topic: 'Bu bölümde yeni konu açma yetkiniz yok.'
+site.forum.muted: 'Forumda susturuldunuz: {reason}'
+site.forum.csrf_invalid: 'Geçersiz güvenlik jetonu.'
+site.forum.profile.not_found: 'Üye bulunamadı.'
+site.forum.notifications.marked_read: 'Tüm bildirimler okundu olarak işaretlendi.'
+site.forum.reputation.given: 'Reputation gönderildi.'
+site.forum.reputation.reputation_disabled: 'Reputation sistemi kapalı.'
+site.forum.reputation.reputation_self: 'Kendinize reputation veremezsiniz.'
+site.forum.reputation.reputation_reason: 'Geçersiz reputation sebebi.'
+site.forum.reputation.reputation_comment_required: '"Diğer" sebebi için açıklama zorunludur.'
+site.forum.reputation.reputation_post_mismatch: 'Seçilen mesaj bu kullanıcıya ait değil.'
+site.forum.reputation.reputation_topic_required: 'Reputation için bir konu seçmelisiniz.'
+site.forum.reputation.reputation_topic_mismatch: 'Seçilen konu bu kullanıcıya ait değil.'
+website.nav.toggle_aria: Menü
+website.nav.home: 'Ana sayfa'
+website.nav.search_toggle_aria: Ara
+website.nav.search_placeholder: 'Sitede ara...'
+website.nav.search_aria: 'Sitede ara'
+website.nav.profile: Profilim
+website.nav.notifications: Bildirimler
+website.nav.studio: Studio
+website.nav.aacp: AACP
+website.nav.logout: 'Çıkış Yap'
+website.nav.login: 'Giriş Yap'
+website.nav.register: 'Kayıt Ol'
+website.footer.brand_text: "CPalius CMF, PHP 8.4+ ve Symfony 7.4 LTS üzerine inşa edilmiş yeni nesil içerik yönetim framework'üdür. Geliştiricilere dünya standartlarında, optimize, güvenli ve genişletilebilir bir altyapı sunar."
+website.slider.prev: Önceki
+website.slider.next: Sonraki
+website.skip_to_content: 'İçeriğe geç'
+website.footer.quick_links: 'Hızlı Erişim'
+website.footer.about: Hakkında
+website.footer.blog: Blog
+website.footer.contact: İletişim
+website.footer.github: GitHub
+website.footer.copyright: '© {year} CPalius CMF. Tüm hakları saklıdır.'
+blog.settings.related_enabled: 'İlgili yazılar bölümünü göster'
+blog.settings.related_title: 'Bölüm başlığı'
+blog.settings.related_source: 'İlgili yazılar nereden gelsin'
+blog.settings.related_source.same_category: 'Yazının kendi kategorisinden'
+blog.settings.related_source.same_tags: 'Aynı etiketleri taşıyan yazılardan'
+blog.settings.related_source.fixed_category: 'Seçtiğim kategoriden'
+blog.settings.related_source.latest: 'En yeni yazılardan'
+blog.settings.related_category: 'Sabit kategori'
+blog.settings.related_category.none: '— kategori seçilmedi —'
+blog.settings.related_limit: 'Kaç yazı gösterilsin'
+blog.sidebar.search_title: 'Yazılarda Ara'
+blog.sidebar.search_placeholder: 'Anahtar kelime...'
+blog.sidebar.search_aria: 'Blog içinde ara'
+blog.sidebar.search_submit: Ara
+blog.sidebar.author_whoami: Yazar
+blog.layout.grid: Izgara
+blog.layout.list: Liste
+studio.homepage.mode.forum: 'Forum ana sayfası'
+studio.homepage.mode.blog: 'Blog ana sayfası'
+studio.homepage.blocks.latest_forum_topics: 'Son forum konuları'
+studio.homepage.blocks.latest_blog_posts: 'Son blog yazıları'
+studio.homepage.blocks.popular_forum_topics: 'Popüler forum konuları'
+studio.homepage.blocks.forum_boards: 'Forum panoları'
+studio.homepage.blocks.forum_stats: 'Topluluk özeti'
+studio.homepage.blocks.latest_forum_posts: 'Son forum mesajları'
+website.landing.portal.forum_title: 'Son Forum Konuları'
+website.landing.portal.forum_more: 'Tüm konuları gör'
+website.landing.portal.blog_title: 'Son Blog Yazıları'
+website.landing.portal.blog_more: 'Tüm yazıları gör'
+website.landing.portal.popular_title: 'Popüler Konular'
+website.landing.portal.posts_title: 'Son Forum Mesajları'
+website.landing.portal.boards_title: 'Forum Panoları'
+website.landing.portal.stats_title: 'Topluluk Özeti'
+website.landing.portal.more: 'Tümünü gör'
+website.landing.portal.replies: yanıt
+website.landing.portal.views: görüntülenme
+website.landing.portal.topics: konu
+website.landing.portal.posts: mesaj
+website.landing.portal.boards: pano
+website.landing.portal.col_topic: Konu
+website.landing.portal.col_post: Yazı
+website.landing.portal.col_board: Pano
+website.landing.portal.col_replies: Yanıt
+website.landing.portal.col_views: Görüntülenme
+website.landing.portal.col_updated: Güncelleme
+website.landing.portal.col_author: Yazar
+website.landing.portal.col_last: 'Son mesaj'
+site.roadmap.back: 'Yol haritasına dön'
+site.search.eyebrow: Arama
+site.search.title_default: 'Sitede ara'
+site.search.title_query: '"{term}" için sonuçlar'
+site.search.meta_description: 'Site genelinde arama sonuçları: {term}'
+site.search.meta_description_empty: 'Blog, forum ve yol haritası içeriklerinde arayın.'
+site.search.submit: Ara
+site.search.empty_prompt: 'Aramak istediğiniz kelimeyi yazın. Sonuçlar blog yazıları, forum konuları ve yol haritası kayıtlarından gelir.'
+site.search.no_results: '"{term}" için sonuç bulunamadı.'
+site.search.results_count: '{count} sonuç'
+site.search.more: 'Tümünü gör'
+site.search.live_empty: 'Eşleşen içerik yok.'
+site.search.source.blog: Blog
+site.search.source.pages: Sayfalar
+site.search.source.forum: Forum
+site.search.source.roadmap: 'Yol haritası'
+menu.admin.error.translation_exists: '"{label}" öğesinin {locale} çevirisi zaten var.'
+studio.forum.sections.form.code_reuse_hint: 'Çeviri, kaynak kayıttaki kodu yeniden kullanır; benzersizlik dil ile birlikte sağlanır.'
+blog.comments.flash.published: 'Yorumunuz yayınlandı.'
+blog.comments.flash.pending: 'Yorumunuz alındı; onaylandıktan sonra görünecek.'
+blog.comments.flash.updated: 'Yorum güncellendi.'
+blog.comments.error.closed: 'Yorumlar kapalı.'
+blog.comments.error.too_fast: 'Lütfen biraz bekleyip tekrar deneyin.'
+blog.comments.error.body_required: 'Yorum metni zorunludur.'
+blog.comments.error.body_too_long: 'Yorum çok uzun.'
+blog.comments.error.name_required: 'Adınızı yazın.'
+blog.comments.error.email_invalid: 'Geçerli bir e-posta girin.'
+blog.comments.error.reply_invalid: 'Cevap verilecek yorum bulunamadı.'
+blog.comments.error.edit_denied: 'Bu yorumu düzenleyemezsiniz.'
+blog.comments.error.csrf: 'Oturum doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin.'
+blog.comments.error.captcha: 'Captcha doğrulaması başarısız. Lütfen tekrar deneyin.'
+studio.blog.comments.menu: Yorumlar
+studio.blog.comments.index.header: 'Blog Yorumları'
+studio.blog.comments.empty: 'Bu durumda yorum yok.'
+studio.blog.comments.status.pending: 'Onay bekleyen'
+studio.blog.comments.status.approved: Onaylı
+studio.blog.comments.status.spam: Spam
+studio.blog.comments.status.rejected: Reddedilen
+studio.blog.comments.status.all: Tümü
+studio.blog.comments.column.author: Yazar
+studio.blog.comments.column.post: Yazı
+studio.blog.comments.column.body: Yorum
+studio.blog.comments.column.status: Durum
+studio.blog.comments.column.date: Tarih
+studio.blog.comments.reply_to: '{name} yorumuna cevap'
+studio.blog.comments.reply_placeholder: Cevabınız…
+studio.blog.comments.action.approve: Onayla
+studio.blog.comments.action.spam: Spam
+studio.blog.comments.action.reject: Reddet
+studio.blog.comments.action.edit: Düzenle
+studio.blog.comments.action.delete: Sil
+studio.blog.comments.action.reply: Cevapla
+studio.blog.comments.action.save: Kaydet
+studio.blog.comments.action.back: 'Listeye dön'
+studio.blog.comments.delete_confirm: 'Bu yorum silinsin mi?'
+studio.blog.comments.edit.header: 'Yorumu Düzenle'
+studio.blog.comments.field.body: 'Yorum metni'
+studio.blog.comments.flash.approved: 'Yorum onaylandı.'
+studio.blog.comments.flash.spam: 'Yorum spam olarak işaretlendi.'
+studio.blog.comments.flash.rejected: 'Yorum reddedildi.'
+studio.blog.comments.flash.updated: 'Yorum güncellendi.'
+studio.blog.comments.flash.replied: 'Cevap yayınlandı.'
+studio.blog.comments.flash.deleted: 'Yorum silindi.'
+studio.blog.comments.error.body: 'Yorum metni geçersiz.'
+studio.blog.comments.error.not_found: 'Yorum bulunamadı.'
+studio.forum.menu.permissions: İzinler
+studio.forum.desk.tab.overview: Genel
+studio.forum.desk.tab.structure: Yapı
+studio.forum.desk.tab.permissions: Yetkiler
+studio.forum.desk.tab.moderation: Moderasyon
+studio.forum.desk.tab.people: İnsan
+studio.forum.desk.tab.settings: Ayarlar
+studio.forum.desk.sub.overview: Özet
+studio.forum.desk.sub.topics: Konular
+studio.forum.desk.sub.stats: Analiz
+studio.forum.desk.sub.sections: Düğümler
+studio.forum.desk.sub.prefixes: 'Ön ekler'
+studio.forum.desk.sub.permissions: İzinler
+studio.forum.desk.sub.announcements: Duyurular
+studio.forum.desk.sub.moderation: Kuyruk
+studio.forum.desk.sub.moderators: Moderatörler
+studio.forum.desk.sub.filters: 'Ban filtreleri'
+studio.forum.desk.sub.members: Üyeler
+studio.forum.desk.sub.ranks: Rütbeler
+studio.forum.desk.sub.hub: Hub
+studio.forum.desk.sub.home: Pano
+studio.forum.desk.sub.activity: 'Son olaylar'
+studio.forum.desk.sub.engine: Motor
+studio.forum.desk.sub.antibump: Anti-bump
+studio.forum.desk.sub.member_prefs: 'Üye tercihleri'
+studio.forum.desk.sub.warnings: 'Uyarı eşiği'
+studio.forum.desk.sub.reputation: İtibar
+studio.forum.desk.sub.notifications: Bildirimler
+studio.forum.desk.sub.postbit: Postbit
+studio.forum.desk.sub.censor: Sansür
+studio.forum.menu.structure: Yapı
+studio.forum.menu.moderation: Moderasyon
+studio.forum.menu.people: İnsan
+studio.forum.menu.settings: Ayarlar
+studio.forum.moderation.queue.header: 'Onay kuyruğu'
+studio.forum.moderation.queue.empty: 'Bekleyen ileti yok.'
+studio.forum.moderation.action.approve: Onayla
+studio.forum.moderation.action.reject: Reddet
+studio.forum.moderation.reject_confirm: 'Bu ileti reddedilsin mi?'
+studio.forum.moderation.approved: 'İleti onaylandı.'
+studio.forum.moderation.rejected: 'İleti reddedildi.'
+studio.forum.moderation.log.header: 'Moderasyon günlüğü'
+studio.forum.moderation.log.empty: 'Kayıt yok.'
+studio.forum.moderation.log.actor: 'İşlemi yapan'
+studio.forum.moderation.log.action: İşlem
+studio.forum.moderation.log.target: Hedef
+studio.forum.censor.header: 'Kelime sansürü'
+studio.forum.censor.word: Kelime
+studio.forum.censor.replacement: Değiştir
+studio.forum.censor.add: Ekle
+studio.forum.censor.added: 'Sansür kelimesi eklendi.'
+studio.forum.censor.deleted: 'Sansür kelimesi silindi.'
+studio.forum.censor.empty: 'Liste boş.'
+studio.forum.censor.word_required: 'Kelime zorunludur.'
+studio.forum.members.target_ban.header: 'IP / e-posta yasağı'
+studio.forum.members.target_required: 'Neden ve IP ya da e-posta zorunludur.'
+studio.forum.members.target_banned: 'Hedef yasaklandı.'
+notification.type.forum_reply: 'Forum konu yanıtları'
+notification.type.forum_thread_reply: 'Forum tartışma yanıtları'
+notification.type.forum_quote: 'Forum alıntıları'
+notification.type.forum_reaction: 'Forum tepkileri'
+notification.type.forum_dislike: 'Forum beğenmeme'
+notification.type.forum_mention: 'Forum bahsetmeleri'
+notification.type.forum_reputation: 'Forum itibarı'
+notification.type.forum_watch: 'İzlenen forum konuları'
+account.profile.section_forum_posting: 'Forum Gönderim Tercihleri'
+account.profile.forum_posting_hint: 'Mesajlarınızın altında görünen imza ve görmek istemediğiniz konu başlıkları.'
+account.profile.forum_signature: İmza
+account.profile.forum_signature_help: 'Her mesajınızın altında görünür. Düz metin, en fazla {limit} karakter.'
+account.profile.forum_word_filters: 'Kelime filtresi'
+account.profile.forum_word_filters_help: 'Her satıra bir kelime yazın. Başlığında bu kelimelerden biri geçen konular listelerde size gösterilmez. En fazla {limit} kelime; kendi açtığınız konular filtrelenmez.'
+menu.edit.rel_field: 'Bağlantı rel değeri'
+menu.edit.icon_field: 'Simge (Bootstrap Icons adı)'
+menu.edit.css_class_field: 'CSS sınıfı'
+media.lib.nav.all: 'Tüm medya'
+media.lib.nav.favorites: Favoriler
+media.lib.nav.recent: 'Son açılanlar'
+media.lib.nav.trash: Çöp
+media.lib.nav.folders: Klasörler
+media.lib.root: Medya
+media.lib.new_folder: 'Yeni klasör'
+media.lib.upload: Yükle
+media.lib.search: 'Medyada ara'
+media.lib.type.any: 'Tüm türler'
+media.lib.type.image: Görseller
+media.lib.type.video: Videolar
+media.lib.type.document: Belgeler
+media.lib.sort.date_desc: 'En yeni önce'
+media.lib.sort.date_asc: 'En eski önce'
+media.lib.sort.name_asc: 'Ad A–Z'
+media.lib.sort.name_desc: 'Ad Z–A'
+media.lib.sort.size_desc: 'En büyük önce'
+media.lib.sort.size_asc: 'En küçük önce'
+media.lib.view.grid: Izgara
+media.lib.view.list: Liste
+media.lib.empty: 'Burada henüz bir şey yok. Yüklemek için dosyaları sürükleyip bırakın.'
+media.lib.empty_trash: 'Medya çöpü boş.'
+media.lib.load_more: 'Daha fazla yükle'
+media.lib.selected: '{count} seçili'
+media.lib.clear_selection: Temizle
+media.lib.move: Taşı
+media.lib.move_title: 'Klasöre taşı'
+media.lib.move_here: 'Buraya taşı'
+media.lib.favorite: 'Favorilere ekle'
+media.lib.unfavorite: 'Favorilerden çıkar'
+media.lib.download: İndir
+media.lib.delete: 'Çöpe taşı'
+media.lib.restore: 'Geri yükle'
+media.lib.delete_forever: 'Kalıcı sil'
+media.lib.empty_trash_action: 'Çöpü boşalt'
+media.lib.rename: 'Yeniden adlandır'
+media.lib.alt_text: 'Alternatif metin'
+media.lib.alt_help: 'Görseli ekran okuyucular ve arama motorları için anlatır.'
+media.lib.copy_link: 'Bağlantıyı kopyala'
+media.lib.link_copied: 'Bağlantı kopyalandı'
+media.lib.make_copy: 'Kopyasını oluştur'
+media.lib.copy_made: 'Kopya oluşturuldu'
+media.lib.save: Kaydet
+media.lib.saved: Kaydedildi
+media.lib.cancel: Vazgeç
+media.lib.ok: Tamam
+media.lib.folder_name: 'Klasör adı'
+media.lib.rename_folder: 'Klasörü yeniden adlandır'
+media.lib.delete_folder: 'Klasörü sil'
+media.lib.props.type: Tür
+media.lib.props.size: Boyut
+media.lib.props.uploaded: Yüklenme
+media.lib.props.dimensions: Ölçüler
+media.lib.props.deleted: Silinme
+media.lib.props.expires: 'Otomatik silinme'
+media.lib.usage.title: 'Nerede kullanılıyor'
+media.lib.usage.none: 'Hiçbir alanda veya avatarda kullanılmıyor.'
+media.lib.usage.content: 'İçerik: {label} ({field})'
+media.lib.usage.avatar: '{label} kullanıcısının avatarı'
+media.lib.usage.note: 'Görsel/dosya alanları ve avatarlar izlenir. Metne yapıştırılan bağlantılar izlenmez.'
+media.lib.confirm.delete: '{count} öğe çöpe taşınsın mı? Çöp görünümünden geri yükleyebilirsiniz.'
+media.lib.confirm.delete_folder: 'Bu klasör içindekilerle birlikte silinsin mi? Çöp görünümünden geri yüklenebilir.'
+media.lib.confirm.delete_forever: '{count} öğe kalıcı olarak silinsin mi? Bu geri alınamaz.'
+media.lib.confirm.empty_trash: 'Medya çöpündeki her şey kalıcı olarak silinsin mi? Bu geri alınamaz.'
+media.lib.uploading: 'Yükleniyor {done}/{total}…'
+media.lib.upload_failed: 'Yükleme başarısız: {name}'
+media.lib.restored: '{count} öğe geri yüklendi'
+media.lib.status.files: '{count} dosya'
+media.lib.status.folders: '{count} klasör'
+media.lib.dropzone: 'Yüklemek için dosyaları bırakın'
+media.lib.error.folder_not_found: 'Klasör bulunamadı.'
+media.lib.error.asset_not_found: 'Dosya bulunamadı.'
+media.lib.error.name_invalid: 'Bu ada izin verilmiyor: boş, çok uzun ya da /  < > : " | ? * içeriyor.'
+media.lib.error.name_exists: 'Burada bu adla bir öğe zaten var.'
+media.lib.error.move_into_self: 'Bir klasör kendi içine ya da alt klasörlerine taşınamaz.'
+media.lib.error.download: 'Bu dosyalar indirilemiyor.'
+media.lib.error.generic: 'Bir şeyler ters gitti. Lütfen tekrar deneyin.'
+media.admin.error.too_large: 'Dosya çok büyük. İzin verilen en büyük boyut: {limit} MB.'
+media.admin.error.too_large_server: 'Dosya, sunucunun yükleme sınırını aşıyor (PHP upload_max_filesize / post_max_size).'
+media.settings.header: 'Medya yükleme ayarları'
+media.settings.back: 'Kütüphaneye dön'
+media.settings.types.title: 'İzin verilen dosya türleri'
+media.settings.types.lead: 'Kütüphaneye hangi türde dosyaların yüklenebileceğini seçin. Görsellerin yanında PDF, ofis belgeleri, arşivler (zip, rar) ve ses dosyaları da yüklenip paylaşılabilir.'
+media.settings.types.safety: 'Güvenlik için dosya türü adından değil içeriğinden belirlenir; uzantı sunucu tarafında türetilir. SVG, HTML, XML, betik ve çalıştırılabilir dosyalar hiçbir zaman seçilemez.'
+media.settings.group.images: Görseller
+media.settings.group.documents: Belgeler
+media.settings.group.archives: Arşivler
+media.settings.group.audio: Ses
+media.settings.group.video: Video
+media.settings.size.title: 'En büyük dosya boyutu'
+media.settings.size.label: 'Dosya başına en büyük boyut'
+media.settings.size.help: '0 = sunucunun izin verdiği kadar. Sunucu sınırı: {server}. Şu an uygulanan: {effective}. Sunucu sınırının üstüne çıkılamaz; artırmak için PHP ayarlarını (upload_max_filesize, post_max_size) yükseltin.'
+media.settings.save: Kaydet
+media.settings.flash.saved: 'Medya yükleme ayarları kaydedildi.'
+media.settings.flash.none: 'En az bir dosya türü seçin.'
+media.lib.settings: Ayarlar
+media.lib.up.title: Yüklemeler
+media.lib.up.waiting: Sırada
+media.lib.up.sending: İşleniyor…
+media.lib.up.done: Yüklendi
+media.lib.up.error: Hata
+media.lib.up.close: Kapat
+media.lib.up.clear: Temizle
+media.lib.up.summary: '{done}/{total}'
+media.lib.up.err_size: 'Dosya çok büyük (en fazla {limit}).'
+media.lib.up.err_network: 'Bağlantı hatası, yükleme tamamlanamadı.'
+media.lib.up.type_unknown: 'bilinmeyen tür'

@@ -72,9 +72,8 @@ class DateTimeToHtml5LocalDateTimeTransformer extends BaseDateTimeTransformer
             return null;
         }
 
-        // to maintain backwards compatibility we do not strictly validate the submitted date
-        // see https://github.com/symfony/symfony/issues/28699
-        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}(?::\d{2})?/', $dateTimeLocal, $matches)) {
+        // to maintain backwards compatibility, RFC 3339 dates with a timezone offset are accepted too
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/', $dateTimeLocal, $matches)) {
             throw new TransformationFailedException(\sprintf('The date "%s" is not a valid date.', $dateTimeLocal));
         }
 
@@ -84,12 +83,17 @@ class DateTimeToHtml5LocalDateTimeTransformer extends BaseDateTimeTransformer
             throw new TransformationFailedException($e->getMessage(), $e->getCode(), $e);
         }
 
-        if ($this->inputTimezone !== $dateTime->getTimezone()->getName()) {
-            $dateTime->setTimezone(new \DateTimeZone($this->inputTimezone));
-        }
-
         if (!checkdate($matches[2], $matches[3], $matches[1])) {
             throw new TransformationFailedException(\sprintf('The date "%s-%s-%s" is not a valid date.', $matches[1], $matches[2], $matches[3]));
+        }
+
+        // DateTime silently rolls hour 24 and second 60 over, and moves local times skipped by a daylight saving change forward
+        if ($dateTime->format(self::HTML5_FORMAT_NO_SECONDS) !== str_replace(' ', 'T', substr($dateTimeLocal, 0, 16))) {
+            throw new TransformationFailedException(\sprintf('The date "%s" is not a valid date.', $dateTimeLocal));
+        }
+
+        if ($this->inputTimezone !== $dateTime->getTimezone()->getName()) {
+            $dateTime->setTimezone(new \DateTimeZone($this->inputTimezone));
         }
 
         return $dateTime;

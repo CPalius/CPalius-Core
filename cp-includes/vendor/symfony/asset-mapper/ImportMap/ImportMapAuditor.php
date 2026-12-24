@@ -66,7 +66,7 @@ class ImportMapAuditor
         ]);
 
         if (200 !== $response->getStatusCode()) {
-            throw new RuntimeException(\sprintf('Error %d auditing packages. Response: '.$response->getContent(false), $response->getStatusCode()));
+            throw new RuntimeException(\sprintf('Error %d auditing packages. Response: %s', $response->getStatusCode(), $response->getContent(false)));
         }
 
         foreach ($response->toArray() as $advisory) {
@@ -108,7 +108,16 @@ class ImportMapAuditor
                 $range = ['=', $range[0]];
             }
 
-            if (!version_compare($version, $range[1], $range[0])) {
+            $result = ImportMapVersionChecker::compareVersions($version, $range[1]);
+            $matches = match ($range[0]) {
+                '<' => $result < 0,
+                '<=' => $result <= 0,
+                '>' => $result > 0,
+                '>=' => $result >= 0,
+                '=' => 0 === $result,
+            };
+
+            if (!$matches) {
                 return false;
             }
         }

@@ -79,6 +79,10 @@ final class ExtensionInstaller
             return $fail('This extension is not in the catalogue.');
         }
 
+        if (ExtensionCatalogue::withdrawal($entry) !== null) {
+            return $fail('This extension was withdrawn by its publisher.');
+        }
+
         if (!($entry['free'] ?? true)) {
             return $fail('Only free extensions can be installed from the panel.');
         }
@@ -237,6 +241,10 @@ final class ExtensionInstaller
 
         if ($meta === []) {
             throw new \RuntimeException($name.': not in the catalogue.');
+        }
+
+        if (ExtensionCatalogue::withdrawal($entry) !== null) {
+            throw new \RuntimeException($name.': withdrawn by its publisher.');
         }
 
         if (!($entry['free'] ?? true)) {

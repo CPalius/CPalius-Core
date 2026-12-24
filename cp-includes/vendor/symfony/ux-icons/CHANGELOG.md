@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 3.9.1
+
+- Reject icon attribute names that contain characters other than letters, digits, `_`, `:`, `.`, `@` and `-` (security fix).
+- Reject icon bodies that contain a NUL byte (security fix).
+- Replace the references to entities declared in the DTD of an icon file with their value in attributes, and remove them from text (security fix).
+- Remove `data-*` attributes from the SVG of icons, but keep the ones passed to `ux_icon()` or set with `icon_attributes` (security fix).
+- Keep only the SVG elements that icons need, and remove other elements like `<noscript>`, `<frame>` or `<base>` (security fix).
+
+## 3.9.0
+
+- Move `symfony/framework-bundle`, `symfony/twig-bundle`, `symfony/dependency-injection` and `symfony/config` to `require-dev`, as they are only needed by `UXIconsBundle`.
+  If your app does not require `symfony/framework-bundle` and `symfony/twig-bundle` itself, add them to your `composer.json`
+
 ## 3.6.0
 
 - Warm local icons on `cache:warmup`

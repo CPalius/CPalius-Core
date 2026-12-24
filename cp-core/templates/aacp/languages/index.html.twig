@@ -83,7 +83,10 @@
                                 <div class="flex flex-wrap gap-1">
                                     {% if locale.default %}<span class="badge badge-primary !bg-primary-500/15 !text-primary-300">{{ 'aacp.system_settings.locales.default_badge'|trans }}</span>{% endif %}
                                     <span class="badge {{ locale.active ? 'badge-success !bg-success-500/15 !text-success-300' : 'badge-neutral !bg-white/5 !text-slate-400' }}">
-                                        {{ locale.active ? 'aacp.system_settings.locales.active'|trans : 'aacp.system_settings.locales.inactive'|trans }}
+                                        {{ (locale.active ? 'aacp.languages.badge.content_on' : 'aacp.languages.badge.content_off')|trans }}
+                                    </span>
+                                    <span class="badge {{ locale.interface ? 'badge-success !bg-success-500/15 !text-success-300' : 'badge-neutral !bg-white/5 !text-slate-400' }}">
+                                        {{ (locale.interface ? 'aacp.languages.badge.interface_on' : 'aacp.languages.badge.interface_off')|trans }}
                                     </span>
                                 </div>
                             </td>
@@ -124,10 +127,17 @@
                                         <form method="post" action="{{ path('aacp_languages_toggle', {id: locale.id}) }}" class="inline">
                                             <input type="hidden" name="_token" value="{{ csrf_token('aacp_languages') }}">
                                             <button type="submit" class="text-fs-xs font-medium {{ locale.active ? '!text-slate-400 hover:!text-warning-300' : '!text-primary-400 hover:!text-success-300' }}">
-                                                {{ locale.active ? 'aacp.system_settings.locales.deactivate'|trans : 'aacp.system_settings.locales.activate'|trans }}
+                                                {{ (locale.active ? 'aacp.languages.action.content_off' : 'aacp.languages.action.content_on')|trans }}
                                             </button>
                                         </form>
                                     {% endif %}
+
+                                    <form method="post" action="{{ path('aacp_languages_toggle_interface', {id: locale.id}) }}" class="inline">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('aacp_languages') }}">
+                                        <button type="submit" class="text-fs-xs font-medium {{ locale.interface ? '!text-slate-400 hover:!text-warning-300' : '!text-primary-400 hover:!text-success-300' }}">
+                                            {{ (locale.interface ? 'aacp.languages.action.interface_off' : 'aacp.languages.action.interface_on')|trans }}
+                                        </button>
+                                    </form>
 
                                     {% if not locale.default %}
                                         <form method="post" action="{{ path('aacp_languages_delete', {id: locale.id}) }}" class="inline"

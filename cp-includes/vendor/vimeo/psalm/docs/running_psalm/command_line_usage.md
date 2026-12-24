@@ -16,6 +16,10 @@ If you want to run on specific files, use
 
 Run with `--help` to see a list of options that Psalm supports.
 
+## Statistics
+
+At the end of a run Psalm prints how long it took, how much memory it used and how much of the code it could infer types for, plus the output of `--stats` and [`--debug-performance`](performance.md) if you give them. With any output format other than `console`, `phpstorm` and `github` (`json`, `checkstyle`, `sarif`, …) this goes to stderr, so that stdout stays the report; `--no-progress` leaves stderr empty.
+
 ## Exit status
 
 Psalm exits with status `0` when it successfully completed and found no issues,
@@ -30,6 +34,16 @@ Psalm currently offers some GitHub integration with public projects.
 Add `--shepherd` to send information about your build to https://shepherd.dev.
 
 Currently, Shepherd tracks type coverage (the percentage of types Psalm can infer) on `master` branches.
+
+## Finding out why Psalm is slow
+
+`--debug-performance` (or `--profile`) prints the stages of a run, the slowest files and the hottest statements and functions. `--debug-performance=PATH` also writes the measurements as JSON (the path needs the `=`):
+
+```bash
+./vendor/bin/psalm --no-cache --debug-performance=psalm-perf.json
+```
+
+See [Finding out why Psalm is slow](performance.md) for how to read the profile.
 
 ## Running Psalm faster
 
@@ -51,16 +65,18 @@ Running them together (e.g. `--threads=8 --diff`) will result in the fastest pos
 Psalm now offers a `psalm-review` tool which allows you to manually review issues one by one in your favorite IDE.  
 
 ```bash
-./vendor/bin/psalm-review report.json code|phpstorm|code-server [ inv|rev|[~-]IssueType1 ] [ [~-]IssueType2 ] ...
+./vendor/bin/psalm-review report.json [code|phpstorm|code-server] [ inv|rev|[~-]IssueType1 ] [ [~-]IssueType2 ] ...
 ```
 
 The tool may also be run using the main `psalm` entry point, useful for example when working with the phar:
 
 ```bash
-./vendor/bin/psalm.phar --review report.json code|phpstorm|code-server [ inv|rev|[~-]IssueType1 ] [ [~-]IssueType2 ] ...
+./vendor/bin/psalm.phar --review report.json [code|phpstorm|code-server] [ inv|rev|[~-]IssueType1 ] [ [~-]IssueType2 ] ...
 ```
 
-`psalm-review` parses the Psalm JSON report in report.json (generated using `vendor/bin/psalm --report=report.json`) and open the specified IDE at the line and column of the issue, one by one for all issues; press enter to go to the next issue, `q` to quit.  
+`psalm-review` parses the Psalm JSON report in report.json (generated using `vendor/bin/psalm --report=report.json`) and opens the specified IDE at the line and column of the issue, one by one for all issues; press enter to go to the next issue, `q` to quit.
+
+The IDE argument is optional when running inside a supported IDE's integrated terminal — PhpStorm, VS Code, and code-server are auto-detected via environment variables. When running from an external terminal, the IDE must be specified explicitly.
 
 The extra arguments may be used to filter only for issues of the specified types, or for all issues except the specified types (with the `~` or `-` inversion).  
 

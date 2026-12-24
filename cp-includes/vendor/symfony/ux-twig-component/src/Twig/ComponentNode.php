@@ -11,13 +11,15 @@
 
 namespace Symfony\UX\TwigComponent\Twig;
 
-use Symfony\UX\TwigComponent\BlockStack;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
 use Twig\Error\SyntaxError;
 use Twig\Node\Expression\AbstractExpression;
+use Twig\Node\Expression\ArrayExpression;
+use Twig\Node\Expression\ConstantExpression;
 use Twig\Node\Expression\NameExpression;
+use Twig\Node\Expression\Variable\ContextVariable;
 use Twig\Node\Node;
 use Twig\Node\NodeOutputInterface;
 use Twig\Template;
@@ -31,7 +33,7 @@ use Twig\Template;
 #[YieldReady]
 final class ComponentNode extends Node implements NodeOutputInterface
 {
-    public function __construct(AbstractExpression $component, string $embeddedTemplateName, int $embeddedTemplateIndex, ?AbstractExpression $props, bool $only, int $lineno)
+    public function __construct(AbstractExpression $component, string $embeddedTemplateName, int $embeddedTemplateIndex, ?AbstractExpression $props, bool $only, int $lineno, bool $usesOuterBlocks = true)
     {
         $nodes = ['component' => $component];
         if (null !== $props) {
@@ -43,13 +45,17 @@ final class ComponentNode extends Node implements NodeOutputInterface
         $this->setAttribute('only', $only);
         $this->setAttribute('embedded_template', $embeddedTemplateName);
         $this->setAttribute('embedded_index', $embeddedTemplateIndex);
+        $this->setAttribute('uses_outer_blocks', $usesOuterBlocks);
     }
 
     public function compile(Compiler $compiler): void
     {
         $compiler->addDebugInfo($this);
 
-        $useYield = method_exists(Environment::class, 'useYield') && $compiler->getEnvironment()->useYield();
+        // Twig 4 removed useYield() and only supports yield; the probe below must force it on.
+        $isTwig4 = Environment::MAJOR_VERSION >= 4;
+        $canYield = $isTwig4 || method_exists(Environment::class, 'useYield');
+        $useYield = $isTwig4 || ($canYield && $compiler->getEnvironment()->useYield());
 
         $componentRuntime = $compiler->getVarName();
         $compiler
@@ -60,9 +66,14 @@ final class ComponentNode extends Node implements NodeOutputInterface
         $componentName = $compiler->getVarName();
         $componentExpression = $this->getNode('component');
 
-        if ($componentExpression instanceof NameExpression && !$componentExpression->hasExplicitParentheses()) {
+        // NameExpression on Twig 3, ContextVariable on Twig 4
+        if (($componentExpression instanceof NameExpression || $componentExpression instanceof ContextVariable) && !$componentExpression->hasExplicitParentheses()) {
             $compiler
                 ->write(\sprintf('$%s = %s;', $componentName, var_export($componentExpression->getAttribute('name'), true)))
+                ->raw("\n");
+        } elseif ($componentExpression instanceof ConstantExpression && \is_string($constantName = $componentExpression->getAttribute('value'))) {
+            $compiler
+                ->write(\sprintf('$%s = %s;', $componentName, var_export($constantName, true)))
                 ->raw("\n");
         } else {
             $componentNameValue = $compiler->getVarName();
@@ -95,6 +106,23 @@ final class ComponentNode extends Node implements NodeOutputInterface
                 ->write("}\n");
         }
 
+        // Compile props once: Twig 3.24+ null-safe chains are stateful when compiled.
+        $props = $compiler->getVarName();
+        $compiler->write(\sprintf('$%s = ', $props));
+
+        // An array literal, or no props at all, needs no conversion at runtime
+        if (!$this->hasNode('props') || $this->getNode('props') instanceof ArrayExpression) {
+            $this->writeProps($compiler);
+        } else {
+            $compiler
+                ->raw('Twig\Extension\CoreExtension::toArray')
+                ->raw('(');
+            $this->writeProps($compiler)
+                ->raw(')');
+        }
+
+        $compiler->raw(";\n");
+
         /*
          * Block 1) PreCreateForRender handling
          *
@@ -103,19 +131,15 @@ final class ComponentNode extends Node implements NodeOutputInterface
          */
         $compiler
             ->write(\sprintf('$preRendered = $%s->preRender(', $componentRuntime))
-            ->raw(\sprintf('$%s', $componentName))
-            ->raw(', ')
-            ->raw('Twig\Extension\CoreExtension::toArray')
-            ->raw('(');
-        $this->writeProps($compiler)
-            ->raw(')')
+            ->raw(\sprintf('$%s, $%s', $componentName, $props))
             ->raw(");\n");
 
         $compiler
             ->write('if (null !== $preRendered) {')
             ->raw("\n")
             ->indent();
-        if (method_exists(Environment::class, 'useYield')) {
+        // #[YieldReady]: emit yield whenever Twig understands it (hence $canYield, not $useYield).
+        if ($canYield) {
             $compiler->write('yield $preRendered; ');
         } else {
             $compiler->write('echo $preRendered; ');
@@ -135,12 +159,7 @@ final class ComponentNode extends Node implements NodeOutputInterface
          */
         $compiler
             ->write(\sprintf('$preRenderEvent = $%s->startEmbedComponent(', $componentRuntime))
-            ->raw(\sprintf('$%s', $componentName))
-            ->raw(', ')
-            ->raw('Twig\Extension\CoreExtension::toArray')
-            ->raw('(');
-        $this->writeProps($compiler)
-            ->raw('), ')
+            ->raw(\sprintf('$%s, $%s, ', $componentName, $props))
             ->raw($this->getAttribute('only') ? '[]' : '$context')
             ->raw(', ')
             ->string($this->getAttribute('embedded_template'))
@@ -148,34 +167,25 @@ final class ComponentNode extends Node implements NodeOutputInterface
             ->raw($this->getAttribute('embedded_index'))
             ->raw(");\n");
 
+        // The variables already hold "__parent__" (used in the extends of the embedded template) and "outerBlocks".
+        // Writing to them here would copy them, because the event holds them too.
         $compiler
             ->write('$embeddedContext = $preRenderEvent->getVariables();')
-            ->raw("\n")
-            // Add __parent__ to the embedded context: this is used in its extends
-            // Note: PreRenderEvent::getTemplateIndex() is not used here. This is
-            // only used during "normal" {{ component() }} rendering, which allows
-            // you to target rendering a specific "embedded template" that originally
-            // came from a {% component %} tag. This is used by LiveComponents to
-            // allow an "embedded component" syntax live component to be re-rendered.
-            // In this case, we are obviously rendering an entire template, which
-            // happens to contain a {% component %} tag. So we don't need to worry
-            // about trying to allow a specific embedded template to be targeted.
-            ->write('$embeddedContext["__parent__"] = $preRenderEvent->getTemplate();')
             ->raw("\n");
 
         /*
-         * Block 3) Add & update the block stack
+         * Block 3) Update the block stack
          *
-         * We add the outerBlock to the context if it doesn't exist yet.
-         * Then add them to the block stack and get the converted embedded blocks.
+         * Add the blocks to the block stack and get the converted embedded blocks.
          */
-        $compiler
-            ->write(\sprintf('$embeddedContext["outerBlocks"] ??= new \%s();', BlockStack::class))
-            ->raw("\n");
-
-        $compiler->write('$embeddedBlocks = $embeddedContext["outerBlocks"]->convert($blocks, ')
-            ->raw($this->getAttribute('embedded_index'))
-            ->raw(");\n");
+        if ($this->getAttribute('uses_outer_blocks')) {
+            $compiler->write('$embeddedBlocks = $embeddedContext["outerBlocks"]->convert($blocks, ')
+                ->raw($this->getAttribute('embedded_index'))
+                ->raw(", \$this, \$hostEmbeddedTemplateIndex);\n");
+        } else {
+            $compiler->write('$embeddedBlocks = $embeddedContext["outerBlocks"]->passThrough($blocks, $passedThroughBlocks);')
+                ->raw("\n");
+        }
 
         /*
          * Block 4) Render the component template

@@ -19,6 +19,13 @@ final class ComputedPropertiesProxy
     private array $cache = [];
 
     /**
+     * The method called for each name, by component class.
+     *
+     * @var array<class-string, array<string, string>>
+     */
+    private static array $methods = [];
+
+    /**
      * @internal
      */
     public function __construct(private object $component)
@@ -40,20 +47,27 @@ final class ComputedPropertiesProxy
             return $this->component[$name];
         }
 
-        $method = $this->normalizeMethod($name);
+        $method = self::$methods[$this->component::class][$name] ??= $this->normalizeMethod($name);
 
-        if (isset($this->cache[$method])) {
+        if (\array_key_exists($method, $this->cache)) {
             return $this->cache[$method];
-        }
-
-        if (new \ReflectionMethod($this->component, $method)->getNumberOfRequiredParameters()) {
-            throw new \LogicException('Cannot use computed methods for methods with required parameters.');
         }
 
         return $this->cache[$method] = $this->component->$method();
     }
 
     private function normalizeMethod(string $name): string
+    {
+        $method = $this->findMethod($name);
+
+        if (new \ReflectionMethod($this->component, $method)->getNumberOfRequiredParameters()) {
+            throw new \LogicException('Cannot use computed methods for methods with required parameters.');
+        }
+
+        return $method;
+    }
+
+    private function findMethod(string $name): string
     {
         if (method_exists($this->component, $name)) {
             return $name;

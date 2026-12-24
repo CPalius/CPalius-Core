@@ -2,6 +2,63 @@
 
 All notable changes to `array-to-xml` will be documented in this file
 
+## 3.4.10 - 2026-12-17
+
+### Changes
+
+* Remove control characters from `_cdata` and `@cdata` values using the existing text filter, by @codemaster844 in https://github.com/spatie/array-to-xml/pull/261. Preserve valid whitespace, Unicode, markup and scalar values.
+* Expand regression coverage for both CDATA aliases, control-character boundaries and scalar values.
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.9...3.4.10
+
+## 3.4.9 - 2026-12-16
+
+### Changes
+
+* Keep leading and consecutive empty strings, nulls and false values in numeric arrays instead of overwriting the first empty element. Also avoid the null deprecation when writing those values, by @pawell67 in https://github.com/spatie/array-to-xml/pull/258. Existing empty-array behavior is unchanged.
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.8...3.4.9
+
+## 3.4.8 - 2026-12-16
+
+### Changes
+
+* Write comments containing consecutive or trailing hyphens and control characters as well-formed XML, by @codemaster844 in https://github.com/spatie/array-to-xml/pull/260. Ordinary comments remain unchanged.
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.7...3.4.8
+
+## 3.4.7 - 2026-12-16
+
+### Changes
+
+* Remove invalid control characters from `_value` / `@value` and numeric-array text values so libxml preserves their text, by @pawell67 in https://github.com/spatie/array-to-xml/pull/257.
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.6...3.4.7
+
+## 3.4.6 - 2026-12-15
+
+### What\\x27s Changed
+
+* Preserve processing instructions when the XML declaration is dropped by @amalsaidov in https://github.com/spatie/array-to-xml/pull/259
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.5...3.4.6
+
+## 3.4.5 - 2026-12-15
+
+### What’s Changed
+
+* Preserve valid tab characters in XML text values by @mokshupadhyay in https://github.com/spatie/array-to-xml/pull/256
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.4...3.4.5
+
+## 3.4.4 - 2025-12-15
+
+### What's Changed
+
+* Ignore empty or null comment values by @dimitri-koenig in https://github.com/spatie/array-to-xml/pull/249
+
+**Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.3...3.4.4
+
 ## 3.4.3 - 2025-11-27
 
 ### What's Changed
@@ -16,8 +73,8 @@ All notable changes to `array-to-xml` will be documented in this file
 ### What's Changed
 
 * Extend comments feature for multiple comments by @dimitri-koenig in https://github.com/spatie/array-to-xml/pull/246
-* Bump actions/checkout from 4 to 6 by @dependabot[bot] in https://github.com/spatie/array-to-xml/pull/245
-* Bump stefanzweifel/git-auto-commit-action from 5 to 7 by @dependabot[bot] in https://github.com/spatie/array-to-xml/pull/243
+* Bump actions/checkout from 4 to 6 by @dependabot\[bot\] in https://github.com/spatie/array-to-xml/pull/245
+* Bump stefanzweifel/git-auto-commit-action from 5 to 7 by @dependabot\[bot\] in https://github.com/spatie/array-to-xml/pull/243
 
 **Full Changelog**: https://github.com/spatie/array-to-xml/compare/3.4.1...3.4.2
 
@@ -26,8 +83,8 @@ All notable changes to `array-to-xml` will be documented in this file
 ### What's Changed
 
 * Replace array access with foreach value by @xHeaven in https://github.com/spatie/array-to-xml/pull/236
-* Bump dependabot/fetch-metadata from 2.2.0 to 2.3.0 by @dependabot[bot] in https://github.com/spatie/array-to-xml/pull/237
-* Bump dependabot/fetch-metadata from 2.3.0 to 2.4.0 by @dependabot[bot] in https://github.com/spatie/array-to-xml/pull/239
+* Bump dependabot/fetch-metadata from 2.2.0 to 2.3.0 by @dependabot\[bot\] in https://github.com/spatie/array-to-xml/pull/237
+* Bump dependabot/fetch-metadata from 2.3.0 to 2.4.0 by @dependabot\[bot\] in https://github.com/spatie/array-to-xml/pull/239
 * Update issue template by @AlexVanderbist in https://github.com/spatie/array-to-xml/pull/242
 * Add comment feature by @dimitri-koenig in https://github.com/spatie/array-to-xml/pull/244
 

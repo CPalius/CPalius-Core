@@ -32,6 +32,20 @@ class LocaleRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * Every language in use anywhere: public content, the interface, or both.
+     *
+     * @return list<Locale>
+     */
+    public function findUsable(): array
+    {
+        return $this->createQueryBuilder('l')
+            ->andWhere('l.isActive = true OR l.isInterface = true')
+            ->orderBy('l.sortOrder', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findDefault(): ?Locale
     {
         return $this->createQueryBuilder('l')

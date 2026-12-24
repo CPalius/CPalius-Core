@@ -32,12 +32,12 @@ final class UserLocaleResolver
     public function resolve(?User $user): string
     {
         if (!$user instanceof User) {
-            return $this->localeProvider->getDefaultCode();
+            return $this->localeProvider->resolveInterface(null);
         }
 
         $stored = $user->getDataValue(self::DATA_KEY);
 
-        return $this->localeProvider->resolve(\is_string($stored) ? $stored : null);
+        return $this->localeProvider->resolveInterface(\is_string($stored) ? $stored : null);
     }
 
     /**
@@ -49,12 +49,12 @@ final class UserLocaleResolver
     {
         $stored = $user->getDataValue(self::DATA_KEY);
 
-        return \is_string($stored) && $this->localeProvider->isSupported($stored);
+        return \is_string($stored) && $this->localeProvider->isInterfaceSupported($stored);
     }
 
     public function remember(User $user, ?string $locale): string
     {
-        $resolved = $this->localeProvider->resolve($locale);
+        $resolved = $this->localeProvider->resolveInterface($locale);
         $user->setDataValue(self::DATA_KEY, $resolved);
 
         return $resolved;

@@ -8,6 +8,7 @@ use BackedEnum;
 use InvalidArgumentException;
 use Psalm\Internal\Analyzer\ClassLikeAnalyzer;
 use Psalm\Internal\MethodIdentifier;
+use Psalm\Internal\Perf;
 use Psalm\Internal\Provider\ClassLikeStorageProvider;
 use Psalm\Internal\Provider\FileReferenceProvider;
 use Psalm\Internal\Provider\FileStorageProvider;
@@ -19,7 +20,9 @@ use Psalm\Storage\ClassConstantStorage;
 use Psalm\Storage\ClassLikeStorage;
 use Psalm\Storage\FileStorage;
 use Psalm\Storage\PropertyStorage;
+use Psalm\Type\Atomic\TGenericObject;
 use Psalm\Type\Atomic\TInt;
+use Psalm\Type\Atomic\TNamedObject;
 use Psalm\Type\Atomic\TNonEmptyString;
 use Psalm\Type\Atomic\TString;
 use Psalm\Type\Atomic\TTemplateParam;
@@ -31,10 +34,12 @@ use function array_flip;
 use function array_intersect_key;
 use function array_keys;
 use function array_merge;
+use function array_shift;
 use function array_splice;
 use function count;
 use function in_array;
 use function key;
+use function krsort;
 use function reset;
 use function strpos;
 use function strtolower;
@@ -63,20 +68,27 @@ final class Populator
     public function populateCodebase(): void
     {
         $this->progress->debug('ClassLikeStorage is populating' . "\n");
+        Perf\Collector::step('populate.classlikes');
 
         foreach ($this->classlike_storage_provider->getNew() as $class_storage) {
             $this->populateClassLikeStorage($class_storage);
         }
 
+        $this->populateTransitiveMixins();
+
         $this->progress->debug('ClassLikeStorage is populated' . "\n");
 
         $this->progress->debug('FileStorage is populating' . "\n");
+
+        Perf\Collector::step('populate.files');
 
         $all_file_storage = $this->file_storage_provider->getNew();
 
         foreach ($all_file_storage as $file_storage) {
             $this->populateFileStorage($file_storage);
         }
+
+        Perf\Collector::step('populate.dependents');
 
         foreach ($this->classlike_storage_provider->getNew() as $class_storage) {
             foreach ($class_storage->dependent_classlikes as $dependent_classlike_lc => $_) {
@@ -440,6 +452,7 @@ final class Populator
         $storage->pseudo_property_set_types += $trait_storage->pseudo_property_set_types;
 
         $storage->pseudo_static_methods += $trait_storage->pseudo_static_methods;
+        $storage->declaring_pseudo_static_method_ids += $trait_storage->declaring_pseudo_static_method_ids;
 
         $storage->pseudo_methods += $trait_storage->pseudo_methods;
         $storage->declaring_pseudo_method_ids += $trait_storage->declaring_pseudo_method_ids;
@@ -502,6 +515,13 @@ final class Populator
 
         $this->populateClassLikeStorage($parent_storage, $dependent_classlikes);
 
+        // The parent was named by a class_alias() that is only scanned after this class
+        if ($storage->parent_class !== null && strtolower($storage->parent_class) !== $parent_storage_class) {
+            unset($storage->parent_classes[strtolower($storage->parent_class)]);
+            $storage->parent_class = $parent_storage->name;
+            $storage->parent_classes = [$parent_storage_class => $parent_storage->name, ...$storage->parent_classes];
+        }
+
         $storage->parent_classes = [...$storage->parent_classes, ...$parent_storage->parent_classes];
 
         self::extendTemplateParams($storage, $parent_storage, true);
@@ -560,8 +580,105 @@ final class Populator
                 $storage->declaring_pseudo_method_ids[$method_name] = $pseudo_method_id;
             };
         }
+        foreach ($parent_storage->declaring_pseudo_static_method_ids as $method_name => $pseudo_method_id) {
+            if (!isset($storage->methods[$method_name])) {
+                $storage->declaring_pseudo_static_method_ids[$method_name] = $pseudo_method_id;
+            }
+        }
 
         $parent_storage->has_children = true;
+    }
+
+    /**
+     * Second populate pass: resolve transitive `@mixin` chains.
+     *
+     * `namedMixins` holds only the mixins a class declares or inherits from its parent, and the analyzers look
+     * members up a single hop deep. This records every named mixin reachable through a mixin's own `@mixin`
+     * chain (depth >= 2) in `transitiveNamedMixins`, so a member of a mixin-of-a-mixin resolves on the host.
+     *
+     * It runs once every class is populated, so each mixin target's `namedMixins` already contains those
+     * inherited from its parent class. `namedMixins` itself is never modified, which keeps the result
+     * independent of population order and leaves declaration-site checks on the declared mixins only.
+     */
+    private function populateTransitiveMixins(): void
+    {
+        foreach ($this->classlike_storage_provider->getNew() as $storage) {
+            if ($storage->namedMixins) {
+                $storage->transitiveNamedMixins = $this->resolveTransitiveMixins($storage);
+            }
+        }
+    }
+
+    /**
+     * Breadth-first walk of a host's `@mixin` chain, returning the mixins not already in its `namedMixins`,
+     * deepest hop first and in declaration order within a hop.
+     *
+     * Only named (non-generic) mixins are followed: a generic hop such as `@mixin Collection<T>` needs its
+     * template arguments bound per hop, so it is neither collected nor descended into. A mutual `@mixin`
+     * (A mixes B, B mixes A) terminates via the visited set.
+     *
+     * @return list<TNamedObject>
+     */
+    private function resolveTransitiveMixins(ClassLikeStorage $storage): array
+    {
+        $storage_name_lc = strtolower($storage->name);
+
+        $direct = [];
+        $queue = [];
+        foreach ($storage->namedMixins as $mixin) {
+            $direct[strtolower($this->classlikes->getUnAliasedName($mixin->value))] = true;
+            $queue[] = [$mixin, 1];
+        }
+
+        $visited = [$storage_name_lc => true];
+        $by_depth = [];
+
+        while ($queue) {
+            [$mixin, $depth] = array_shift($queue);
+
+            if ($mixin instanceof TGenericObject) {
+                continue;
+            }
+
+            $mixin_name_lc = strtolower($this->classlikes->getUnAliasedName($mixin->value));
+
+            if (isset($visited[$mixin_name_lc])) {
+                continue;
+            }
+
+            $visited[$mixin_name_lc] = true;
+
+            try {
+                $mixin_storage = $this->classlike_storage_provider->get($mixin_name_lc);
+            } catch (InvalidArgumentException) {
+                // A missing mixin target is reported as UndefinedDocblockClass where it is declared. Unlike a
+                // missing parent it is not recorded as an invalid dependency, which would turn every call on
+                // the host into MixedMethodCall.
+                continue;
+            }
+
+            // A change anywhere in the chain must invalidate the host.
+            $mixin_storage->dependent_classlikes[$storage_name_lc] = true;
+
+            if ($storage->location) {
+                $this->file_reference_provider->addFileInheritanceToClass(
+                    $storage->location->file_path,
+                    $mixin_name_lc,
+                );
+            }
+
+            if (!isset($direct[$mixin_name_lc])) {
+                $by_depth[$depth][] = $mixin;
+            }
+
+            foreach ($mixin_storage->namedMixins as $deeper_mixin) {
+                $queue[] = [$deeper_mixin, $depth + 1];
+            }
+        }
+
+        krsort($by_depth);
+
+        return array_merge(...$by_depth);
     }
 
     private function populateInterfaceData(

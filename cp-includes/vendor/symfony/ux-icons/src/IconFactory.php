@@ -25,17 +25,30 @@ namespace Symfony\UX\Icons;
 final class IconFactory
 {
     public const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-    private const FORBIDDEN_ELEMENTS = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'handler'];
+    // The elements of SVG that icons can need. Any other element is removed: <script> or <foreignObject>,
+    // start tags after which browsers parse HTML instead of SVG, like <p> or <font>, and elements that
+    // could become HTML elements, like <frame> or <noscript> when a live component is re-rendered.
+    private const ALLOWED_ELEMENTS = [
+        'a', 'animate', 'animatemotion', 'animatetransform', 'circle', 'clippath', 'defs', 'desc', 'ellipse',
+        'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite', 'feconvolvematrix', 'fediffuselighting',
+        'fedisplacementmap', 'fedistantlight', 'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr',
+        'fegaussianblur', 'feimage', 'femerge', 'femergenode', 'femorphology', 'feoffset', 'fepointlight',
+        'fespecularlighting', 'fespotlight', 'fetile', 'feturbulence', 'filter', 'g', 'image', 'line',
+        'lineargradient', 'marker', 'mask', 'metadata', 'mpath', 'path', 'pattern', 'polygon', 'polyline',
+        'radialgradient', 'rect', 'set', 'stop', 'style', 'svg', 'switch', 'symbol', 'text', 'textpath', 'title',
+        'tspan', 'use', 'view',
+    ];
     private const ANIMATION_ELEMENTS = ['animate', 'set', 'animatetransform', 'animatemotion'];
-    // Browsers parse what follows these start tags as HTML instead of SVG, so an icon could
-    // contain markup that only becomes live there; the list comes from the HTML specification
-    private const BREAKOUT_ELEMENTS = ['b', 'big', 'blockquote', 'body', 'br', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em', 'embed', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'head', 'hr', 'i', 'img', 'li', 'listing', 'menu', 'meta', 'nobr', 'ol', 'p', 'pre', 'ruby', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tt', 'u', 'ul', 'var'];
 
     public function fromFile(string $filename): Icon
     {
         $svg = file_get_contents($filename) ?: throw new \RuntimeException(\sprintf('The icon file "%s" could not be read.', $filename));
 
         $document = $this->parse($svg, \sprintf('The icon file "%s" does not contain a valid SVG.', $filename));
+
+        if (null !== $document->doctype && null !== $document->documentElement) {
+            $this->replaceEntityReferences($document->documentElement);
+        }
 
         $svgElement = $this->singleSvgElement($document, $filename);
 
@@ -60,6 +73,12 @@ final class IconFactory
      */
     public function fromBody(string $body, array $attributes = []): Icon
     {
+        // Some libxml versions stop parsing at a NUL byte after the root element. A body could
+        // close the wrapping <svg> before the NUL byte, and the rest would not be sanitized.
+        if (str_contains($body, "\0")) {
+            throw new \RuntimeException('The icon body is not valid SVG.');
+        }
+
         $wrapped = \sprintf('<svg xmlns="%s" xmlns:xlink="http://www.w3.org/1999/xlink">%s</svg>', self::SVG_NAMESPACE, $body);
 
         $document = $this->parse($wrapped, 'The icon body is not valid SVG.');
@@ -134,8 +153,7 @@ final class IconFactory
             // saveHtml() serializes an XHTML <style>, <xmp>, <noembed>... as raw text, turning
             // "&lt;img onerror=...&gt;" into live markup, while the browser parses it as SVG.
             if (!\in_array($child->namespaceURI, [self::SVG_NAMESPACE, null], true)
-                || \in_array($name, self::FORBIDDEN_ELEMENTS, true)
-                || \in_array($name, self::BREAKOUT_ELEMENTS, true)
+                || !\in_array($name, self::ALLOWED_ELEMENTS, true)
                 || (\in_array($name, self::ANIMATION_ELEMENTS, true) && $this->animatesDangerousAttribute($child))
             ) {
                 $element->removeChild($child);
@@ -180,6 +198,32 @@ final class IconFactory
         return $removed;
     }
 
+    /**
+     * Entities declared in the DTD of a file are not replaced while parsing, and their references
+     * would be written out as "&name;", which browsers read as HTML character references instead.
+     */
+    private function replaceEntityReferences(\Dom\Element $element): void
+    {
+        foreach ($element->attributes as $attribute) {
+            foreach ($attribute->childNodes as $child) {
+                if ($child instanceof \Dom\EntityReference) {
+                    // The value has its entities replaced: it's the value that the sanitizer checks
+                    $attribute->value = $attribute->value;
+
+                    break;
+                }
+            }
+        }
+
+        foreach (iterator_to_array($element->childNodes) as $child) {
+            if ($child instanceof \Dom\EntityReference) {
+                $element->removeChild($child);
+            } elseif ($child instanceof \Dom\Element) {
+                $this->replaceEntityReferences($child);
+            }
+        }
+    }
+
     private function sanitizeAttributes(\Dom\Element $element): bool
     {
         $modified = false;
@@ -189,7 +233,10 @@ final class IconFactory
         foreach ($element->attributes as $attribute) {
             // The local name is what matters, since XML parsers resolve prefixes and saveHtml() writes
             // XLink attributes as "xlink:...", so "q:href" or "x:onload" have to be checked too.
-            if ($this->isDangerousAttribute($attribute->localName, $attribute->value)) {
+            // Other prefixes are written as is, so "data-x:y" is a data-* attribute for browsers.
+            if ($this->isDangerousAttribute($attribute->localName, $attribute->value)
+                || str_starts_with(strtolower($attribute->nodeName), 'data-')
+            ) {
                 $dangerous[] = $attribute;
             }
         }
@@ -268,8 +315,19 @@ final class IconFactory
             return true;
         }
 
+        // Stimulus, Turbo and LiveComponent run code from data-* attributes, like data-controller or data-action
+        if (str_starts_with($name, 'data-')) {
+            return true;
+        }
+
         // saveHtml() writes "<" raw in attribute values, which could end a <noscript> around the icon
         if (str_contains($value, '<')) {
+            return true;
+        }
+
+        // saveHtml() writes elements without their prefix, so where icons are parsed as XML, like in the
+        // Google Maps bridge of ux-map, they take the default namespace in scope, which must remain SVG
+        if ('xmlns' === $name && self::SVG_NAMESPACE !== $value) {
             return true;
         }
 

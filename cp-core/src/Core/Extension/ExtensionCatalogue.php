@@ -278,6 +278,16 @@ final class ExtensionCatalogue
             $have = $installed[$name] ?? null;
             [$compatible, $problems] = $this->compatibility($meta);
 
+            // Off sale: not offered at all, and an installed copy gets no further update from here.
+            $withdrawn = self::withdrawal($entry);
+            if ($withdrawn !== null) {
+                if ($have === null) {
+                    continue;
+                }
+                $compatible = false;
+                $problems[] = 'Withdrawn by the publisher: '.$withdrawn['reason'];
+            }
+
             $status = 'not_installed';
             if ($have !== null) {
                 $status = version_compare($latest, $have['version'], '>') ? 'update' : 'installed';
@@ -405,6 +415,20 @@ final class ExtensionCatalogue
         $entry = $this->stored()['index'][$type][$name] ?? null;
 
         return \is_array($entry) ? $entry : null;
+    }
+
+    /**
+     * Why the publisher took this listing off sale, or null while it is on sale.
+     *
+     * @param array<string, mixed> $entry
+     *
+     * @return array{reason: string, at: string}|null
+     */
+    public static function withdrawal(array $entry): ?array
+    {
+        $withdrawn = $entry['withdrawn'] ?? null;
+
+        return \is_array($withdrawn) ? ['reason' => (string) ($withdrawn['reason'] ?? ''), 'at' => (string) ($withdrawn['at'] ?? '')] : null;
     }
 
     /**

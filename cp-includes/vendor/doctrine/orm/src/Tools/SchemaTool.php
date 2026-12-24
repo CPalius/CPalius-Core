@@ -8,13 +8,11 @@ use BackedEnum;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\AbstractAsset;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
-use Doctrine\DBAL\Schema\ColumnEditor;
 use Doctrine\DBAL\Schema\ComparatorConfig;
 use Doctrine\DBAL\Schema\DefaultExpression;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentDate;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTime;
 use Doctrine\DBAL\Schema\DefaultExpression\CurrentTimestamp;
-use Doctrine\DBAL\Schema\ForeignKeyConstraintEditor;
 use Doctrine\DBAL\Schema\Index;
 use Doctrine\DBAL\Schema\Index\IndexedColumn;
 use Doctrine\DBAL\Schema\Name\Identifier;
@@ -39,7 +37,9 @@ use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Doctrine\ORM\Tools\Event\GenerateSchemaTableEventArgs;
 use Doctrine\ORM\Tools\Exception\MissingColumnException;
 use Doctrine\ORM\Tools\Exception\NotSupported;
+use RuntimeException;
 use Throwable;
+use UnitEnum;
 
 use function array_diff;
 use function array_diff_key;
@@ -58,6 +58,7 @@ use function interface_exists;
 use function is_numeric;
 use function method_exists;
 use function preg_match;
+use function sprintf;
 use function strtolower;
 
 /**
@@ -73,6 +74,7 @@ class SchemaTool
     private readonly AbstractPlatform $platform;
     private readonly QuoteStrategy $quoteStrategy;
     private readonly AbstractSchemaManager $schemaManager;
+    private readonly ExperimentalSchemaTool|null $experimentalSchemaTool;
 
     /**
      * Initializes a new SchemaTool instance that uses the connection of the
@@ -80,9 +82,23 @@ class SchemaTool
      */
     public function __construct(private readonly EntityManagerInterface $em)
     {
-        $this->platform      = $em->getConnection()->getDatabasePlatform();
-        $this->quoteStrategy = $em->getConfiguration()->getQuoteStrategy();
-        $this->schemaManager = $em->getConnection()->createSchemaManager();
+        $useSchemaEditorApi = $em->getConfiguration()->getUseSchemaEditorApi();
+
+        $this->platform               = $em->getConnection()->getDatabasePlatform();
+        $this->quoteStrategy          = $em->getConfiguration()->getQuoteStrategy();
+        $this->schemaManager          = $em->getConnection()->createSchemaManager();
+        $this->experimentalSchemaTool = $useSchemaEditorApi
+            ? new ExperimentalSchemaTool($em)
+            : null;
+
+        /** @phpstan-ignore function.alreadyNarrowedType (This API is not always available) */
+        if (! $useSchemaEditorApi && method_exists(Schema::class, 'edit')) {
+            Deprecation::trigger(
+                'doctrine/orm',
+                'https://github.com/doctrine/orm/pull/12780',
+                'Not using the schema editor API is deprecated and will be impossible in Doctrine ORM 4.0. Call Doctrine\ORM\Configuration::setUseSchemaEditorApi(true) to enable it.',
+            );
+        }
     }
 
     /**
@@ -191,7 +207,14 @@ class SchemaTool
      */
     public function getSchemaFromMetadata(array $classes): Schema
     {
+        if ($this->experimentalSchemaTool !== null) {
+            return $this->experimentalSchemaTool->getSchemaFromMetadata($classes);
+        }
+
+        Deprecation::ignoreDeprecations('https://github.com/doctrine/dbal/pull/7373');
+        Deprecation::ignoreDeprecations('https://github.com/doctrine/dbal/pull/7381');
         Deprecation::ignoreDeprecations('https://github.com/doctrine/dbal/pull/7389');
+
         // Reminder for processed classes, used for hierarchies
         $processedClasses     = [];
         $eventManager         = $this->em->getEventManager();
@@ -209,16 +232,8 @@ class SchemaTool
 
             $tableName = $this->quoteStrategy->getTableName($class, $this->platform);
 
-            // @phpstan-ignore function.impossibleType (Using unreleased Schema::edit() API)
-            if (method_exists(Schema::class, 'edit')) {
-                $table = new Table(
-                    name: $tableName,
-                    configuration: $metadataSchemaConfig->toTableConfiguration(),
-                    options: $metadataSchemaConfig->getDefaultTableOptions(),
-                );
-            } else {
-                $table = $schema->createTable($tableName);
-            }
+            /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+            $table = $schema->createTable($tableName);
 
             if ($class->isInheritanceTypeSingleTable()) {
                 // For new schema API: collect join tables to add after this entity table
@@ -297,17 +312,8 @@ class SchemaTool
                                 $this->platform,
                             );
                             // TODO: This seems rather hackish, can we optimize it?
-                            // @phpstan-ignore function.impossibleType (Using unreleased Schema::edit() API for version detection)
-                            if (method_exists(Schema::class, 'edit')) {
-                                // New API: modify column using table editor (creates new table object)
-                                // This is safe because we'll add the table to schema later after all modifications
-                                $table = $table->edit()->modifyColumnByUnquotedName(
-                                    $columnName,
-                                    static fn (ColumnEditor $column) => $column->setAutoincrement(false),
-                                )->create();
-                            } else {
-                                $table->getColumn($columnName)->setAutoincrement(false);
-                            }
+                            /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+                            $table->getColumn($columnName)->setAutoincrement(false);
 
                             $pkColumns[]           = $columnName;
                             $inheritedKeyColumns[] = $columnName;
@@ -342,7 +348,12 @@ class SchemaTool
                     }
 
                     if ($inheritedKeyColumns !== []) {
+                        // A FK collected on the same columns (e.g. for an inherited identifier association)
+                        // would get the same generated name and replace the FK to the root table.
+                        unset($addedFks[$this->getAssetName($table) . '.' . implode('', $inheritedKeyColumns)]);
+
                         // Add a FK constraint on the ID column
+                        /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                         $table->addForeignKeyConstraint(
                             $this->quoteStrategy->getTableName(
                                 $this->em->getClassMetadata($class->rootEntityName),
@@ -400,6 +411,7 @@ class SchemaTool
 
             foreach ($table->getIndexes() as $idxKey => $existingIndex) {
                 if ($existingIndex !== $primaryKey && $primaryKey->spansColumns(self::getIndexedColumns($existingIndex))) {
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                     $table->dropIndex($idxKey);
                 }
             }
@@ -410,7 +422,9 @@ class SchemaTool
                         $indexData['flags'] = [];
                     }
 
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                     $table->addIndex(
+                        /** @phpstan-ignore argument.type (todo: improve return type of getIndexedColumns) */
                         $this->getIndexColumns($class, $indexData),
                         is_numeric($indexName) ? null : $indexName,
                         (array) $indexData['flags'],
@@ -424,49 +438,32 @@ class SchemaTool
                     $uniqIndex = new Index('tmp__' . $indexName, $this->getIndexColumns($class, $indexData), true, false, [], $indexData['options'] ?? []);
 
                     foreach ($table->getIndexes() as $tableIndexName => $tableIndex) {
-                        if ($tableIndex->isFulfilledBy($uniqIndex)) {
+                        if (self::isIndexRedundantForUniqueConstraint($tableIndex, $uniqIndex)) {
+                            /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                             $table->dropIndex($tableIndexName);
                             break;
                         }
                     }
 
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                     $table->addUniqueIndex(self::getIndexedColumns($uniqIndex), is_numeric($indexName) ? null : $indexName, $indexData['options'] ?? []);
                 }
             }
 
             if (isset($class->table['options'])) {
-                /** @phpstan-ignore function.impossibleType (method existence depends on DBAL version) */
-                if (method_exists(Schema::class, 'edit')) {
-                    $table = $table->edit()->setOptions($class->table['options'])->create();
-                } else {
-                    foreach ($class->table['options'] as $key => $val) {
-                        $table->addOption($key, $val);
-                    }
+                foreach ($class->table['options'] as $key => $val) {
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+                    $table->addOption($key, $val);
                 }
             }
 
             $processedClasses[$class->name] = true;
 
-            // Add the fully populated table to the schema
-            // @phpstan-ignore function.impossibleType (Using unreleased Schema::edit() API)
-            if (method_exists(Schema::class, 'edit')) {
-                // @phpstan-ignore method.notFound (Using unreleased Schema::edit() API)
-                $schemaEditor = $schema->edit();
-                $schemaEditor->addTable($table);
-
-                // Add any join tables collected during relation processing
-                // This ensures join tables appear right after their owning entity table
-                foreach ($joinTablesToAdd as $joinTable) {
-                    $schemaEditor->addTable($joinTable);
-                }
-
-                $schema = $schemaEditor->create();
-            }
-
             if ($class->isIdGeneratorSequence() && $class->name === $class->rootEntityName) {
                 $seqDef     = $class->sequenceGeneratorDefinition;
                 $quotedName = $this->quoteStrategy->getSequenceName($seqDef, $class, $this->platform);
                 if (! $schema->hasSequence($quotedName)) {
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
                     $schema->createSequence(
                         $quotedName,
                         (int) $seqDef['allocationSize'],
@@ -475,44 +472,56 @@ class SchemaTool
                 }
             }
 
-            if ($eventManager->hasListeners(ToolEvents::postGenerateSchemaTable)) {
-                $tableEventArgs = new GenerateSchemaTableEventArgs($class, $schema, $table);
-                $eventManager->dispatchEvent(
-                    ToolEvents::postGenerateSchemaTable,
-                    $tableEventArgs,
-                );
-
-                // Always retrieve the schema (listener may have mutated it)
-                $schema = $tableEventArgs->getSchema();
-
-                // If the listener mutated the table, we need to replace it in the schema
-                if ($tableEventArgs->classTableWasMutated()) {
-                    $originalTableName = $table->getObjectName();
-                    $newTable          = $tableEventArgs->getClassTable();
-
-                    // @phpstan-ignore method.notFound (Using unreleased Schema::edit() API)
-                    $schema = $schema->edit()
-                        ->dropTable($originalTableName)
-                        ->addTable($newTable)
-                        ->create();
-
-                    $table = $newTable;
-                }
-            }
-        }
-
-        if ($eventManager->hasListeners(ToolEvents::postGenerateSchema)) {
-            $schemaEventArgs = new GenerateSchemaEventArgs($this->em, $schema);
+            $tableEventArgs = new GenerateSchemaTableEventArgs($class, $schema, $table);
             $eventManager->dispatchEvent(
-                ToolEvents::postGenerateSchema,
-                $schemaEventArgs,
+                ToolEvents::postGenerateSchemaTable,
+                $tableEventArgs,
             );
 
             // Always retrieve the schema (listener may have mutated it)
-            $schema = $schemaEventArgs->getSchema();
+            $schema = $tableEventArgs->getSchema();
+
+                // If the listener mutated the table, we need to replace it in the schema
+            if ($tableEventArgs->classTableWasMutated()) {
+                $originalTableName = $table->getObjectName();
+                $newTable          = $tableEventArgs->getClassTable();
+
+                $schema = $schema->edit()
+                    ->dropTable($originalTableName)
+                    ->addTable($newTable)
+                    ->create();
+
+                $table = $newTable;
+            }
         }
 
-        return $schema;
+        // After all classes have been processed and all FK metadata collected,
+        // apply the non-conflicting FK constraints to their respective tables
+        foreach ($addedFks as $compositeName => $fkData) {
+            // Skip if this composite key was blacklisted due to conflicts
+            if (isset($blacklistedFks[$compositeName])) {
+                continue;
+            }
+
+            // Add the FK constraint to the table
+            /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+            $fkData['table']->addForeignKeyConstraint(
+                $fkData['foreignTableName'],
+                $fkData['localColumns'],
+                $fkData['foreignColumns'],
+                $fkData['fkOptions'],
+                $fkData['name'],
+            );
+        }
+
+        $schemaEventArgs = new GenerateSchemaEventArgs($this->em, $schema);
+        $eventManager->dispatchEvent(
+            ToolEvents::postGenerateSchema,
+            $schemaEventArgs,
+        );
+
+        // Always retrieve the schema (listener may have mutated it)
+        return $schemaEventArgs->getSchema();
     }
 
     /**
@@ -526,7 +535,7 @@ class SchemaTool
 
         if (strtolower($discrColumn->type) === 'string' && ! isset($discrColumn->length)) {
             $discrColumn->type   = 'string';
-            $discrColumn->length = 255;
+            $discrColumn->length = $this->em->getConfiguration()->getDefaultStringTypeSchemaLength();
         }
 
         $options = [
@@ -539,6 +548,7 @@ class SchemaTool
         }
 
         $options = $this->gatherColumnOptions($discrColumn) + $options;
+        /** @phpstan-ignore method.deprecated (todo) */
         $table->addColumn($discrColumn->name, $discrColumn->type, $options);
     }
 
@@ -582,7 +592,7 @@ class SchemaTool
         $options['platformOptions']['version'] = $class->isVersioned && $class->versionField === $mapping->fieldName;
 
         if (strtolower($columnType) === 'string' && $options['length'] === null) {
-            $options['length'] = 255;
+            $options['length'] = $this->em->getConfiguration()->getDefaultStringTypeSchemaLength();
         }
 
         if (isset($mapping->precision)) {
@@ -674,18 +684,22 @@ class SchemaTool
 
         if ($table->hasColumn($columnName)) {
             // required in some inheritance scenarios
+            /** @phpstan-ignore method.deprecated (todo) */
             $table->modifyColumn($columnName, $options);
         } else {
+            /** @phpstan-ignore method.deprecated (todo) */
             $table->addColumn($columnName, $columnType, $options);
         }
 
         $isUnique = $mapping->unique ?? false;
         if ($isUnique) {
+            /** @phpstan-ignore method.deprecated (todo) */
             $table->addUniqueIndex([$columnName]);
         }
 
         $isIndex = $mapping->index ?? false;
         if ($isIndex) {
+            /** @phpstan-ignore method.deprecated (todo) */
             $table->addIndex([$columnName]);
         }
     }
@@ -697,7 +711,10 @@ class SchemaTool
      * @phpstan-param array<string, array{
      *                  foreignTableName: string,
      *                  foreignColumns: list<string>,
-     *                  fkOptions: array{onDelete?: string, deferrable?: bool, deferred?: bool}
+     *                  localColumns: list<string>,
+     *                  fkOptions: array{onDelete?: string, deferrable?: bool, deferred?: bool},
+     *                  name: string|null,
+     *                  table: Table
      *              }>                               $addedFks
      * @phpstan-param array<string, bool>              $blacklistedFks
      * @phpstan-param list<Table>                      $joinTablesToAdd
@@ -731,6 +748,7 @@ class SchemaTool
                     $primaryKeyColumns,
                     $addedFks,
                     $blacklistedFks,
+                    null,  // For ToOne, FK name comes from JoinColumn, not a parameter
                 );
             } elseif ($mapping instanceof ManyToManyOwningSideMapping) {
                 // create join table
@@ -738,23 +756,11 @@ class SchemaTool
 
                 $tableName = $this->quoteStrategy->getJoinTableName($mapping, $foreignClass, $this->platform);
 
-                // Create the join table object
-                // @phpstan-ignore function.impossibleType (Using unreleased Schema::edit() API)
-                if (method_exists(Schema::class, 'edit')) {
-                    $theJoinTable = new Table(
-                        name: $tableName,
-                        options: $joinTable->options,
-                        configuration: $schemaConfig->toTableConfiguration(),
-                    );
-                    // Add default table options (charset, collation, engine, etc.)
-                    foreach ($schemaConfig->getDefaultTableOptions() as $option => $value) {
-                        $theJoinTable->addOption($option, $value);
-                    }
-                } else {
-                    $theJoinTable = $schema->createTable($tableName);
-                    foreach ($joinTable->options as $key => $val) {
-                        $theJoinTable->addOption($key, $val);
-                    }
+/** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+                $theJoinTable = $schema->createTable($tableName);
+                foreach ($joinTable->options as $key => $val) {
+                    /** @phpstan-ignore method.deprecated (to be handled in experimental code) */
+                    $theJoinTable->addOption($key, $val);
                 }
 
                 $primaryKeyColumns = [];
@@ -768,6 +774,7 @@ class SchemaTool
                     $primaryKeyColumns,
                     $addedFks,
                     $blacklistedFks,
+                    $joinTable->foreignKeyName ?? null,
                 );
 
                 // Build second FK constraint (relation table => target table)
@@ -779,14 +786,10 @@ class SchemaTool
                     $primaryKeyColumns,
                     $addedFks,
                     $blacklistedFks,
+                    $joinTable->inverseForeignKeyName ?? null,
                 );
 
                 self::addPrimaryKeyConstraint($theJoinTable, $primaryKeyColumns);
-
-                // @phpstan-ignore function.impossibleType (Using unreleased Schema::edit() API)
-                if (method_exists(Schema::class, 'edit')) {
-                    $joinTablesToAdd[] = $theJoinTable;
-                }
             }
         }
     }
@@ -836,11 +839,23 @@ class SchemaTool
      * @phpstan-param array<string, array{
      *                  foreignTableName: string,
      *                  foreignColumns: list<string>,
-     *                  fkOptions: array{onDelete?: string, deferrable?: bool, deferred?: bool}
+     *                  localColumns: list<string>,
+     *                  fkOptions: array{onDelete?: string, deferrable?: bool, deferred?: bool},
+     *                  name: string|null,
+     *                  table: Table
      *              }>                               $addedFks
      * @phpstan-param array<string,bool>               $blacklistedFks
      *
      * @throws MissingColumnException
+     *
+     * @phpstan-param-out array<string, array{
+     *                  foreignTableName: string,
+     *                  foreignColumns: list<string>,
+     *                  localColumns: list<string>,
+     *                  fkOptions: array{onDelete?: string, deferrable?: bool, deferred?: bool},
+     *                  name: string|null,
+     *                  table: Table
+     *              }>                               $addedFks
      */
     private function gatherRelationJoinColumns(
         array $joinColumns,
@@ -850,6 +865,7 @@ class SchemaTool
         array &$primaryKeyColumns,
         array &$addedFks,
         array &$blacklistedFks,
+        string|null $foreignKeyName = null,
     ): void {
         $localColumns   = [];
         $foreignColumns = [];
@@ -915,6 +931,7 @@ class SchemaTool
 
                 $columnOptions = $this->gatherColumnOptions($joinColumn) + $columnOptions;
 
+                /** @phpstan-ignore method.deprecated (todo) */
                 $theJoinTable->addColumn($quotedColumnName, $fieldMapping->type, $columnOptions);
             }
 
@@ -934,8 +951,33 @@ class SchemaTool
         // Prefer unique constraints over implicit simple indexes created for foreign keys.
         // Also avoids index duplication.
         foreach ($uniqueConstraints as $indexName => $unique) {
+            /** @phpstan-ignore method.deprecated (todo) */
             $theJoinTable->addUniqueIndex($unique['columns'], is_numeric($indexName) ? null : $indexName);
         }
+
+        // Extract and validate foreign key name from join columns
+        $foreignKeyNames = [];
+
+        foreach ($joinColumns as $joinColumn) {
+            if ($joinColumn->foreignKeyName !== null) {
+                $foreignKeyNames[] = $joinColumn->foreignKeyName;
+            }
+        }
+
+        $extractedForeignKeyName = match (count($foreignKeyNames)) {
+            0 => null,
+            1 => $foreignKeyNames[0],
+            default => throw new RuntimeException(sprintf(
+                'Only one JoinColumn in a composite foreign key may specify foreignKeyName. ' .
+                '%s::$%s has %d join columns with foreignKeyName specified.',
+                $mapping->sourceEntity,
+                $mapping->fieldName,
+                count($foreignKeyNames),
+            )),
+        };
+
+        // Use parameter FK name (from JoinTable) if provided, otherwise use extracted from JoinColumns
+        $finalForeignKeyName = $foreignKeyName ?? $extractedForeignKeyName;
 
         $compositeName = $this->getAssetName($theJoinTable) . '.' . implode('', $localColumns);
 
@@ -943,69 +985,43 @@ class SchemaTool
         if (isset($addedFks[$compositeName])) {
             $existingFk = $addedFks[$compositeName];
 
-            // Determine if the new FK is identical to the existing one
+            // Determine if the new FK targets the same table/columns as the existing one.
             $isForeignTableIdentical    = $foreignTableName === $existingFk['foreignTableName'];
             $areForeignColumnsIdentical = count(array_diff($foreignColumns, $existingFk['foreignColumns'])) === 0
                 && count(array_diff($existingFk['foreignColumns'], $foreignColumns)) === 0;
 
-            // Compare FK options that affect constraint identity (onDelete, deferrable, deferred)
-            $existingOptions     = $existingFk['fkOptions'];
-            $onDeleteMatches     = ($fkOptions['onDelete'] ?? null)
-                === ($existingOptions['onDelete'] ?? null);
-            $deferrableMatches   = ($fkOptions['deferrable'] ?? null)
-                === ($existingOptions['deferrable'] ?? null);
-            $deferredMatches     = ($fkOptions['deferred'] ?? null)
-                === ($existingOptions['deferred'] ?? null);
-            $areOptionsIdentical = $onDeleteMatches && $deferrableMatches && $deferredMatches;
-
-            if ($isForeignTableIdentical && $areForeignColumnsIdentical && $areOptionsIdentical) {
-                // Identical FK already registered - skip adding duplicate.
-                // This prevents attempting to overwrite an existing FK constraint with an identical one.
-                // This scenario occurs in Single Table Inheritance (STI) when multiple child entities
-                // define their own associations using the same join column to the same target entity.
-                // Since all STI entities share the same physical table, having identical FK constraints
-                // is semantically correct and necessary for database normalization.
+            if ($isForeignTableIdentical && $areForeignColumnsIdentical) {
+                // Both associations reference the same foreign table and columns, so a
+                // single foreign key can satisfy both, even if their JoinColumn
+                // configuration (e.g. nullable, onDelete, deferrable) differs. There is no
+                // single definition that could honor two conflicting configurations at
+                // once, so the association registered first keeps "winning" here, exactly
+                // like before the two-pass rewrite introduced in GH-12528: the constraint
+                // is no longer silently dropped just because the JoinColumn options disagree.
                 return;
             }
 
-            // FK exists but is different (conflicting FK) - drop the existing one and blacklist
-            foreach ($theJoinTable->getForeignKeys() as $fkName => $key) {
-                if (
-                    class_exists(ForeignKeyConstraintEditor::class)
-                    && count(array_diff(array_map(static fn (UnqualifiedName $name) => $name->toString(), $key->getReferencingColumnNames()), $localColumns)) === 0
-                    && (($key->getReferencedTableName()->toString() !== $foreignTableName)
-                    || 0 < count(array_diff(array_map(static fn (UnqualifiedName $name) => $name->toString(), $key->getReferencedColumnNames()), $foreignColumns)))
-                ) {
-                    $theJoinTable->dropForeignKey($fkName);
-                    break;
-                }
-
-                if (
-                    ! class_exists(ForeignKeyConstraintEditor::class)
-                    && count(array_diff($key->getLocalColumns(), $localColumns)) === 0
-                    && (($key->getForeignTableName() !== $foreignTableName)
-                    || 0 < count(array_diff($key->getForeignColumns(), $foreignColumns)))
-                ) {
-                    $theJoinTable->removeForeignKey($fkName);
-                    break;
-                }
+            // FK exists but targets a different table/columns (conflicting FK) - blacklist
+            // this composite key. No FK will be added for this composite key, but we need
+            // to ensure an index exists since FKs normally create indexes automatically.
+            if (! isset($blacklistedFks[$compositeName])) {
+                // Add an index for the local columns since we won't be adding a FK
+                // (FKs normally create implicit indexes).
+                /** @phpstan-ignore argument.type ($localColumns is not empty), method.deprecated (todo) */
+                $theJoinTable->addIndex($localColumns);
             }
 
             $blacklistedFks[$compositeName] = true;
         } elseif (! isset($blacklistedFks[$compositeName])) {
-            // No existing FK and not blacklisted - add the new FK constraint
-            // Store FK details including options that affect constraint identity
+            // No existing FK and not blacklisted - store FK metadata for application phase
             $addedFks[$compositeName] = [
                 'foreignTableName' => $foreignTableName,
                 'foreignColumns' => $foreignColumns,
+                'localColumns' => $localColumns,
                 'fkOptions' => $fkOptions,
+                'name' => $finalForeignKeyName,
+                'table' => $theJoinTable,
             ];
-            $theJoinTable->addForeignKeyConstraint(
-                $foreignTableName,
-                $localColumns,
-                $foreignColumns,
-                $fkOptions,
-            );
         }
     }
 
@@ -1094,6 +1110,7 @@ class SchemaTool
 
         foreach ($schema->getTables() as $table) {
             if (! $deployedSchema->hasTable($this->getAssetName($table))) {
+                /** @phpstan-ignore method.deprecated (todo) */
                 $schema->dropTable($this->getAssetName($table));
             }
         }
@@ -1101,6 +1118,7 @@ class SchemaTool
         if ($this->platform->supportsSequences()) {
             foreach ($schema->getSequences() as $sequence) {
                 if (! $deployedSchema->hasSequence($this->getAssetName($sequence))) {
+                    /** @phpstan-ignore method.deprecated (todo) */
                     $schema->dropSequence($this->getAssetName($sequence));
                 }
             }
@@ -1125,6 +1143,7 @@ class SchemaTool
                 if (count($columns) === 1) {
                     $checkSequence = $this->getAssetName($table) . '_' . $columns[0] . '_seq';
                     if ($deployedSchema->hasSequence($checkSequence) && ! $schema->hasSequence($checkSequence)) {
+                        /** @phpstan-ignore method.deprecated (todo) */
                         $schema->createSequence($checkSequence);
                     }
                 }
@@ -1223,6 +1242,7 @@ class SchemaTool
             }
         }
 
+        /** @phpstan-ignore method.deprecated (todo) */
         $table->addPrimaryKeyConstraint(new PrimaryKeyConstraint(null, $primaryKeyColumnNames, true));
     }
 
@@ -1234,6 +1254,40 @@ class SchemaTool
         }
 
         return $index->getColumns();
+    }
+
+    /**
+     * Unique constraints can replace ordinary indexes on the same columns, but not
+     * platform-specific indexes such as fulltext or spatial whose flags they do not fulfill.
+     */
+    private static function isIndexRedundantForUniqueConstraint(Index $existingIndex, Index $uniqueIndex): bool
+    {
+        return $existingIndex->isFulfilledBy($uniqueIndex)
+            && self::indexFlagsAreCompatible($existingIndex);
+    }
+
+    /**
+     * Whether a unique constraint can replace $existingIndex given its platform-specific type.
+     *
+     * Unflagged indexes remain compatible with unique constraints so they can still be
+     * deduplicated. Fulltext and spatial indexes keep their own semantics.
+     */
+    private static function indexFlagsAreCompatible(Index $existingIndex): bool
+    {
+        // @phpstan-ignore function.alreadyNarrowedType (DBAL < 4.3 has no Index::getType())
+        if (method_exists($existingIndex, 'getType')) {
+            $existingTypeName = self::getIndexTypeName($existingIndex->getType());
+
+            return $existingTypeName !== 'FULLTEXT' && $existingTypeName !== 'SPATIAL';
+        }
+
+        // @phpstan-ignore method.deprecated (DBAL < 4.3: getFlags() is the supported API before getType())
+        return $existingIndex->getFlags() === [];
+    }
+
+    private static function getIndexTypeName(mixed $type): string
+    {
+        return $type instanceof UnitEnum ? $type->name : '';
     }
 
     private function getAssetName(AbstractAsset $asset): string

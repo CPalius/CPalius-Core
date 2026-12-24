@@ -15,11 +15,13 @@ final class LocaleDefinition
         public readonly string $nativeName,
         public readonly bool $isDefault = false,
         public readonly int $sortOrder = 0,
+        public readonly bool $isContent = true,
+        public readonly bool $isInterface = true,
     ) {
     }
 
     /**
-     * @return array{code: string, name: string, nativeName: string, isDefault: bool, sortOrder: int}
+     * @return array{code: string, name: string, nativeName: string, isDefault: bool, sortOrder: int, isContent: bool, isInterface: bool}
      */
     public function toArray(): array
     {
@@ -29,6 +31,8 @@ final class LocaleDefinition
             'nativeName' => $this->nativeName,
             'isDefault' => $this->isDefault,
             'sortOrder' => $this->sortOrder,
+            'isContent' => $this->isContent,
+            'isInterface' => $this->isInterface,
         ];
     }
 
@@ -45,6 +49,8 @@ final class LocaleDefinition
             nativeName: (string) ($row['nativeName'] ?? ''),
             isDefault: (bool) ($row['isDefault'] ?? false),
             sortOrder: (int) ($row['sortOrder'] ?? 0),
+            isContent: (bool) ($row['isContent'] ?? true),
+            isInterface: (bool) ($row['isInterface'] ?? true),
         );
     }
 }
