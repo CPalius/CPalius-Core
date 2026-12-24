@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pages\Controller;
 
+use App\Core\Localization\ContentScope;
 use App\Entity\Node;
 use App\Repository\NodeRepository;
 use Modules\Pages\Controller\Admin\PageAdminController;
@@ -22,6 +23,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class PageFrontController extends AbstractController
 {
     public function __construct(
+        private readonly ContentScope $contentScope,
         private readonly NodeRepository $nodeRepository,
         private readonly PagePresentationService $presentationService,
         private readonly TranslatorInterface $translator,
@@ -43,6 +45,18 @@ final class PageFrontController extends AbstractController
 
         $locale = $request->getLocale();
         $node = $this->nodeRepository->findOnePublishedBySlugAndLocale($slug, $locale);
+        $original = false;
+
+        if (!$node instanceof Node && $this->contentScope->isShared()) {
+            // Shared content: without a version in this language the page is shown as written.
+            $source = $this->nodeRepository->findOnePublishedBySlug($slug, PageAdminController::NODE_TYPE);
+            $groupId = $source?->getTranslationGroupId();
+            $translation = $groupId !== null ? $this->nodeRepository->findTranslation($groupId, $locale) : null;
+            if ($translation === null || $translation->getStatus() !== Node::STATUS_PUBLISHED || $translation->getDeletedAt() !== null) {
+                $node = $source;
+                $original = $source instanceof Node;
+            }
+        }
 
         if (!$node instanceof Node || $node->getType() !== PageAdminController::NODE_TYPE) {
             return $this->resolveCrossLocalePage($slug, $locale);
@@ -50,7 +64,12 @@ final class PageFrontController extends AbstractController
 
         $request->attributes->set('static_page', $node);
 
-        return $this->render('@Theme/page/show.html.twig', $this->presentationService->viewData($node));
+        $response = $this->render('@Theme/page/show.html.twig', $this->presentationService->viewData($node));
+        if ($original) {
+            $response->headers->set('Link', \sprintf('<%s>; rel="canonical"', $this->generateUrl('page_show', ['_locale' => $node->getLocale(), 'slug' => $node->getSlug()], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)));
+        }
+
+        return $response;
     }
 
     private function resolveCrossLocalePage(string $slug, string $locale): Response

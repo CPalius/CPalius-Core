@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Install;
 
 use App\Core\Version\CpVersion;
+use App\Core\Localization\ContentScope;
 use App\Entity\Setting;
 use App\Entity\User;
 use App\Kernel;
@@ -276,6 +277,8 @@ final class InstallRunner
         // A new site starts on the plain homepage, not on CPalius's own showcase.
         $this->upsertSetting($em, 'homepage.portal.template', 'simple');
         $this->upsertSetting($em, 'core.default_locale', $locale);
+        // One forum and one blog for every language; sites that predate the setting keep separate editions.
+        $this->upsertSetting($em, ContentScope::SETTING, ContentScope::SHARED);
         $this->upsertSetting($em, 'core.timezone', $config['timezone']);
         $em->flush();
 

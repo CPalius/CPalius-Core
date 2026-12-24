@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Blog\Controller;
 
+use App\Core\Localization\ContentScope;
 use App\Entity\Node;
 use App\Entity\User;
 use App\Repository\NodeRepository;
@@ -25,6 +26,7 @@ final class CommentFrontController extends AbstractController
     private const NODE_TYPE = 'post';
 
     public function __construct(
+        private readonly ContentScope $contentScope,
         private readonly NodeRepository $nodeRepository,
         private readonly BlogCommentRepository $commentRepository,
         private readonly BlogCommentService $commentService,
@@ -87,7 +89,8 @@ final class CommentFrontController extends AbstractController
 
     private function publishedPost(string $slug, string $locale): Node
     {
-        $node = $this->nodeRepository->findOnePublishedBySlugAndLocale($slug, $locale);
+        $node = $this->nodeRepository->findOnePublishedBySlugAndLocale($slug, $locale)
+            ?? ($this->contentScope->isShared() ? $this->nodeRepository->findOnePublishedBySlug($slug, self::NODE_TYPE) : null);
         if (!$node instanceof Node || $node->getType() !== self::NODE_TYPE) {
             throw $this->createNotFoundException();
         }

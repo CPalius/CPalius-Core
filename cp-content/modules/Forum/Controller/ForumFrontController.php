@@ -62,6 +62,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class ForumFrontController extends AbstractController
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly ForumSectionRepository $sectionRepository,
         private readonly ForumTopicRepository $topicRepository,
         private readonly ForumPostRepository $postRepository,
@@ -107,10 +108,10 @@ final class ForumFrontController extends AbstractController
         $locale = $request->getLocale();
         $response = $this->render('@Theme/forum/sections.html.twig', [
             'forumHome' => $this->forumHomeContext(),
-            'indexTree' => $this->hierarchyService->buildIndexTree($locale),
+            'indexTree' => $this->hierarchyService->buildIndexTree($this->contentScope->structureLocale($locale)),
             'breadcrumbs' => [],
             'currentSection' => null,
-            'forumActivity' => $this->activityService->buildPanelState($locale),
+            'forumActivity' => $this->activityService->buildPanelState($this->contentScope->filterLocale($locale)),
             'lastVisitAt' => $this->resolveLastVisit($request),
             'announcements' => $this->announcementRepository->findActiveForSection(null),
         ]);
@@ -133,7 +134,7 @@ final class ForumFrontController extends AbstractController
             $limit = $this->activityService->loadMoreStep();
         }
 
-        $chunk = $this->activityService->fetchTab($tab, $offset, $limit, $request->getLocale());
+        $chunk = $this->activityService->fetchTab($tab, $offset, $limit, $this->contentScope->filterLocale($request->getLocale()));
 
         if ($request->isXmlHttpRequest() || $request->query->getBoolean('partial')) {
             $html = $this->renderView('@Theme/forum/partials/_activity_rows.html.twig', [
@@ -403,7 +404,7 @@ final class ForumFrontController extends AbstractController
         if ($locked instanceof ForumSection) {
             return $this->redirectToRoute('forum_section', ['sectionSlug' => $locked->getSlug()]);
         }
-        $displaySection = $this->sectionRepository->findLocaleSibling($topic->getSection(), $request->getLocale())
+        $displaySection = $this->sectionRepository->findLocaleSibling($topic->getSection(), $this->contentScope->structureLocale($request->getLocale()))
             ?? $topic->getSection();
 
         if ($topic->getMovedToTopic() !== null) {
@@ -924,7 +925,7 @@ final class ForumFrontController extends AbstractController
         }
 
         $locale = $request->getLocale();
-        $searchableSections = $this->hierarchyService->getTopicBoards($locale);
+        $searchableSections = $this->hierarchyService->getTopicBoards($this->contentScope->structureLocale($locale));
 
         $topicResults = [];
         $postResults = [];
@@ -948,7 +949,7 @@ final class ForumFrontController extends AbstractController
                 $searchScope,
                 $sectionFilter > 0 ? $sectionFilter : null,
                 20,
-                $locale,
+                $this->contentScope->filterLocale($locale),
                 trim((string) $request->query->get('author')) ?: null,
                 $this->parseSearchDate($request->query->get('from')),
                 $this->parseSearchDate($request->query->get('to'), true),
@@ -974,7 +975,9 @@ final class ForumFrontController extends AbstractController
 
     private function findSectionOrFail(string $slug, string $locale): ForumSection
     {
-        $section = $this->sectionRepository->findOneBySlugAndLocale($slug, $locale);
+        $section = $this->sectionRepository->findOneBySlugAndLocale($slug, $this->contentScope->structureLocale($locale))
+            // Shared forum: a board that exists only under another language keeps its address.
+            ?? ($this->contentScope->isShared() ? $this->sectionRepository->findOneBy(['slug' => $slug]) : null);
         if (!$section instanceof ForumSection) {
             throw new NotFoundHttpException($this->translator->trans('site.forum.section_not_found'));
         }
@@ -993,7 +996,7 @@ final class ForumFrontController extends AbstractController
             return $raw;
         }
 
-        return $request->getLocale();
+        return $this->contentScope->filterLocale($request->getLocale()) ?? 'all';
     }
 
     /**
@@ -1002,7 +1005,7 @@ final class ForumFrontController extends AbstractController
     private function contentLangQueryParams(string $contentLang, string $uiLocale): array
     {
         if ($contentLang === 'all') {
-            return ['content_lang' => 'all'];
+            return $this->contentScope->isShared() ? [] : ['content_lang' => 'all'];
         }
 
         if ($contentLang !== $uiLocale) {

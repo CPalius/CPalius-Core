@@ -29,6 +29,7 @@ use Symfony\Component\Uid\Uuid;
 final class ForumTopicService
 {
     public function __construct(
+        private readonly \App\Core\Localization\ContentScope $contentScope,
         private readonly EntityManagerInterface $entityManager,
         private readonly ForumPostRepository $postRepository,
         private readonly ForumSectionRepository $sectionRepository,
@@ -59,7 +60,8 @@ final class ForumTopicService
         bool $holdForApproval = false,
     ): ForumTopic {
         $locale = $contentLocale !== null && $contentLocale !== '' ? $contentLocale : $section->getLocale();
-        $home = $this->sectionRepository->findLocaleSibling($section, $locale) ?? $section;
+        // Shared forum: one set of boards; the topic's own language is only a label.
+        $home = $this->contentScope->isShared() ? $section : ($this->sectionRepository->findLocaleSibling($section, $locale) ?? $section);
 
         $topic = new ForumTopic($home, $title, $this->posterLabel($author));
         $topic->setLocale($locale);
