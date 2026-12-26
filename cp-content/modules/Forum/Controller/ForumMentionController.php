@@ -44,6 +44,7 @@ final class ForumMentionController extends AbstractController
     private const PREVIEW_CHARS = 320;
 
     public function __construct(
+        private readonly \Modules\Forum\Service\ForumVisibility $visibility,
         private readonly UserRepository $userRepository,
         private readonly ForumPostRepository $postRepository,
         private readonly ForumTopicRepository $topicRepository,
@@ -130,7 +131,8 @@ final class ForumMentionController extends AbstractController
     {
         $topic = $this->topicRepository->find($topicId);
 
-        if ($topic === null || $number < 1) {
+        // Same answer for "no such topic" and "not yours to read".
+        if ($topic === null || $number < 1 || !$this->visibility->canReadTopic($topic)) {
             return $this->json(['ok' => false], Response::HTTP_NOT_FOUND);
         }
 

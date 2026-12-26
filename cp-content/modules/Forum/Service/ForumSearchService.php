@@ -26,6 +26,7 @@ final class ForumSearchService
         private readonly ForumSectionRepository $sectionRepository,
         private readonly EntityManagerInterface $em,
         private readonly ForumWordFilterService $wordFilterService,
+        private readonly ForumVisibility $visibility,
         // Optional on purpose: a module updated on its own can run for a moment against a container compiled before\n        // this argument existed. Without a cache the value is simply computed.\n        private readonly ?CacheInterface $cache = null,
     ) {
     }
@@ -50,6 +51,7 @@ final class ForumSearchService
         $key = 'forum_search_'.hash('xxh128', json_encode([
             $query, $scope, $sectionId, $limit, $locale, $author,
             $from?->getTimestamp(), $to?->getTimestamp(), $this->wordFilterService->termsForViewer(),
+            $this->visibility->hiddenSectionIds(),
         ], \JSON_THROW_ON_ERROR));
 
         $hit = ($this->cache ?? new NullAdapter())->get($key, function (ItemInterface $item) use ($query, $scope, $sectionId, $limit, $locale, $author, $from, $to): array {
@@ -204,6 +206,8 @@ final class ForumSearchService
     private function constrainBoard(QueryBuilder $qb, string $topicAlias, ?int $sectionId, ?string $locale): void
     {
         $this->wordFilterService->applyToQuery($qb, $this->wordFilterService->termsForViewer(), $topicAlias);
+
+        $this->visibility->exclude($qb, $topicAlias);
 
         if ($locale !== null && $locale !== '') {
             $qb->andWhere($topicAlias.'.locale = :contentLocale')

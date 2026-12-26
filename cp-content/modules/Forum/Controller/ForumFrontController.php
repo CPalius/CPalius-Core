@@ -253,6 +253,12 @@ final class ForumFrontController extends AbstractController
         $this->assertValidCsrf($request, 'forum_section_unlock');
 
         $locked = $this->accessService->lockedAncestor($section) ?? $section;
+        $client = $request->getClientIp().'|'.$locked->getId();
+        if (!$this->flood->isAllowed('forum_unlock', $client, 5, 300)) {
+            return new Response($this->translator->trans('forum.access.too_many'), Response::HTTP_TOO_MANY_REQUESTS, ['Retry-After' => '300', 'Content-Type' => 'text/plain; charset=UTF-8']);
+        }
+        $this->flood->register('forum_unlock', $client, 300);
+
         try {
             $this->accessService->unlockSection($locked, (string) $request->request->get('secret'));
             $this->addFlash('success', $this->translator->trans('forum.access.unlocked'));
@@ -559,6 +565,8 @@ final class ForumFrontController extends AbstractController
             return $this->redirectToRoute('forum_section', ['sectionSlug' => $topic->getSection()->getSlug()]);
         }
 
+        $this->assertNodeAccessible($topic->getSection());
+
         if ($topic->isLocked()) {
             throw new BadRequestHttpException($this->translator->trans('site.forum.topic_locked'));
         }
@@ -605,7 +613,7 @@ final class ForumFrontController extends AbstractController
     public function editPost(Request $request, int $postId): Response
     {
         $post = $this->findPostOrFail($postId);
-        $this->assertTopicVisible($post->getTopic());
+        $this->assertCanInteract($post->getTopic());
 
         /** @var User|null $user */
         $user = $this->getUser();
@@ -727,6 +735,7 @@ final class ForumFrontController extends AbstractController
         $post = $this->findPostOrFail($postId);
         $topic = $post->getTopic();
         $section = $post->getSection();
+        $this->assertCanInteract($topic);
 
         /** @var User|null $user */
         $user = $this->getUser();
@@ -814,7 +823,7 @@ final class ForumFrontController extends AbstractController
     public function likePost(Request $request, int $postId): Response
     {
         $post = $this->findPostOrFail($postId);
-        $this->assertTopicVisible($post->getTopic());
+        $this->assertCanInteract($post->getTopic());
         $this->assertValidCsrf($request, 'forum_like_post');
 
         /** @var User $user */
@@ -845,7 +854,7 @@ final class ForumFrontController extends AbstractController
     public function dislikePost(Request $request, int $postId): Response
     {
         $post = $this->findPostOrFail($postId);
-        $this->assertTopicVisible($post->getTopic());
+        $this->assertCanInteract($post->getTopic());
         $this->assertValidCsrf($request, 'forum_dislike_post');
 
         /** @var User $user */
@@ -876,7 +885,7 @@ final class ForumFrontController extends AbstractController
     public function reportPost(Request $request, int $postId): Response
     {
         $post = $this->findPostOrFail($postId);
-        $this->assertTopicVisible($post->getTopic());
+        $this->assertCanInteract($post->getTopic());
         $this->assertValidCsrf($request, 'forum_report_post');
 
         $reason = trim((string) $request->request->get('reason'));
@@ -1227,6 +1236,16 @@ final class ForumFrontController extends AbstractController
         }
 
         throw new AccessDeniedHttpException($this->translator->trans('site.forum.private_topic_denied'));
+    }
+
+    /** Acting on a topic needs everything reading it needs, including the board's permission and password. */
+    private function assertCanInteract(ForumTopic $topic): void
+    {
+        $this->assertTopicVisible($topic);
+        $this->assertNodeAccessible($topic->getSection());
+        if ($this->accessService->lockedAncestor($topic->getSection()) instanceof ForumSection) {
+            throw new AccessDeniedHttpException($this->translator->trans('site.forum.private_topic_denied'));
+        }
     }
 
     private function renderSectionPassword(ForumSection $requested, ForumSection $locked): Response

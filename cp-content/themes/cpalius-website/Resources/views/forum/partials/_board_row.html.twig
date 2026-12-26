@@ -37,7 +37,7 @@
         </div>
     </div>
     <div class="forum-board__last">
-        {% if board.lastTopicTitle %}
+        {% if board.lastTopicTitle and (forum_visibility is not defined or forum_visibility.canShowLastPost(board)) %}
             {% include '@Theme/forum/partials/_avatar.html.twig' with {name: board.lastPosterName|default('?'), user: board.lastPoster} %}
             <div class="forum-board__last-text">
                 <a href="{{ path('forum_topic', {topicId: board.lastTopicId, slug: ''}) }}" title="{{ board.lastTopicTitle }}">{{ board.lastTopicTitle|length > 42 ? board.lastTopicTitle|slice(0, 42) ~ '…' : board.lastTopicTitle }}</a>

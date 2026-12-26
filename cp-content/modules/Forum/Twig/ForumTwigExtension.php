@@ -31,9 +31,10 @@ use Twig\TwigFunction;
 /**
  * Forum Twig helpers: notifications, time formatting, number format.
  */
-final class ForumTwigExtension extends AbstractExtension
+final class ForumTwigExtension extends AbstractExtension implements \Twig\Extension\GlobalsInterface
 {
     public function __construct(
+        private readonly \Modules\Forum\Service\ForumVisibility $visibility,
         private readonly ForumBodyPresenter $bodyPresenter,
         private readonly ForumPostbitLayout $postbitLayout,
         private readonly ForumGuestView $guestView,
@@ -50,6 +51,15 @@ final class ForumTwigExtension extends AbstractExtension
         private readonly ?UrlGeneratorInterface $urlGenerator = null,
         private readonly ?ForumTopicCards $topicCards = null,
     ) {
+    }
+
+    /**
+     * A global rather than a function: themes are updated apart from this module, and a template can test for a
+     * missing global but does not compile with an unknown function.
+     */
+    public function getGlobals(): array
+    {
+        return ['forum_visibility' => $this->visibility, 'forum_spoilers' => new \Modules\Forum\Service\ForumSpoilerMarkup()];
     }
 
     public function getFunctions(): array

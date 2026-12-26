@@ -1540,7 +1540,7 @@ aacp.users.form.last_name: "Soyad"
 aacp.users.profile.bio_field: "Biyografi"
 aacp.users.profile.bio_placeholder: "Kendinizden bahsedin..."
 aacp.users.profile.current_password: "Mevcut Şifre"
-aacp.users.profile.current_password_help: "Yeni şifre belirlemek için mevcut şifrenizi doğrulayın."
+aacp.users.profile.current_password_help: "Yeni şifre belirlemek veya e-posta adresinizi değiştirmek için mevcut şifrenizi doğrulayın."
 aacp.users.profile.new_password: "Yeni Şifre"
 aacp.users.profile.new_password_help: "Boş bırakılırsa şifreniz değişmez."
 

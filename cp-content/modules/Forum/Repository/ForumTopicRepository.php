@@ -11,6 +11,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Modules\Forum\Entity\ForumSection;
 use Modules\Forum\Entity\ForumTopic;
 use Modules\Forum\ForumDiscussionState;
+use Modules\Forum\Service\ForumVisibility;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -18,7 +19,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ForumTopicRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(ManagerRegistry $registry, private readonly ForumVisibility $visibility)
     {
         parent::__construct($registry, ForumTopic::class);
     }
@@ -316,6 +317,7 @@ final class ForumTopicRepository extends ServiceEntityRepository
         }
 
         $this->excludeTitleTerms($qb, $excludeTitleTerms);
+        $this->visibility->exclude($qb);
 
         return $qb;
     }
@@ -439,7 +441,7 @@ final class ForumTopicRepository extends ServiceEntityRepository
 
     public function createPublicByAuthorQueryBuilder(User $author): QueryBuilder
     {
-        return $this->createQueryBuilder('t')
+        $qb = $this->createQueryBuilder('t')
             ->leftJoin('t.section', 's')->addSelect('s')
             ->andWhere('t.firstPoster = :author')
             ->andWhere('t.movedToTopic IS NULL')
@@ -449,11 +451,15 @@ final class ForumTopicRepository extends ServiceEntityRepository
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->setParameter('visible', ForumDiscussionState::Visible)
             ->orderBy('t.createdAt', 'DESC');
+
+        $this->visibility->exclude($qb);
+
+        return $qb;
     }
 
     public function createRepliedTopicsByAuthorQueryBuilder(User $author): QueryBuilder
     {
-        return $this->createQueryBuilder('t')
+        $qb = $this->createQueryBuilder('t')
             ->leftJoin('t.section', 's')->addSelect('s')
             ->andWhere('EXISTS (
                 SELECT 1 FROM Modules\Forum\Entity\ForumPost p
@@ -469,6 +475,10 @@ final class ForumTopicRepository extends ServiceEntityRepository
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->setParameter('visible', ForumDiscussionState::Visible)
             ->orderBy('t.updatedAt', 'DESC');
+
+        $this->visibility->exclude($qb);
+
+        return $qb;
     }
 
     public function countRepliedTopicsByAuthor(User $author): int
@@ -551,7 +561,7 @@ final class ForumTopicRepository extends ServiceEntityRepository
      */
     public function findPublicForSitemap(string $locale, int $limit, int $offset): array
     {
-        return $this->createQueryBuilder('t')
+        $qb = $this->createQueryBuilder('t')
             ->innerJoin('t.section', 's')
             ->andWhere('t.locale = :locale')
             ->andWhere('t.discussionState = :visible')
@@ -562,9 +572,11 @@ final class ForumTopicRepository extends ServiceEntityRepository
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->orderBy('t.updatedAt', 'DESC')
             ->setMaxResults($limit)
-            ->setFirstResult($offset)
-            ->getQuery()
-            ->getResult();
+            ->setFirstResult($offset);
+
+        $this->visibility->exclude($qb, 't', $this->visibility->guestHiddenSectionIds());
+
+        return $qb->getQuery()->getResult();
     }
 
     public function findTranslation(Uuid $groupId, string $locale): ?ForumTopic

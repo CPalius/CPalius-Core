@@ -88,7 +88,7 @@ final class ForumTopicService
 
         $topic->setLastPoster($author);
         $topic->setLastPosterName($this->posterLabel($author));
-        $topic->setPreview(mb_substr(strip_tags($post->getBody()), 0, 128));
+        $topic->setPreview(mb_substr((new ForumSpoilerMarkup())->stripForQuote($post->getBody()), 0, 128));
         $topic->setLastPostDate($post->getCreatedAt());
 
         $this->entityManager->persist($topic);

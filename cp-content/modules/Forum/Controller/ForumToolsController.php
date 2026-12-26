@@ -20,6 +20,7 @@ use Modules\Forum\Service\ForumModerationLogService;
 use Modules\Forum\Service\ForumPollService;
 use Modules\Forum\Service\ForumSplitService;
 use Modules\Forum\Service\ForumUnreadService;
+use Modules\Forum\Service\ForumVisibility;
 use Modules\Forum\Service\ForumWatchService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -49,6 +50,7 @@ final class ForumToolsController extends AbstractController
         private readonly SettingsRegistry $settingsRegistry,
         private readonly Paginator $paginator,
         private readonly TranslatorInterface $translator,
+        private readonly ForumVisibility $visibility,
     ) {
     }
 
@@ -195,6 +197,16 @@ final class ForumToolsController extends AbstractController
         $user = $this->getUser();
         $this->assertValidCsrf($request, 'forum_watch');
         $topic = $this->findTopicOrFail($topicId);
+        // Someone who lost access must still be able to stop watching, without the slug leaking the title.
+        if (!$this->visibility->canReadTopic($topic)) {
+            if (!$this->watchService->isWatching($topic, $user)) {
+                throw new NotFoundHttpException($this->translator->trans('site.forum.topic_not_found'));
+            }
+            $this->watchService->toggle($topic, $user);
+            $this->addFlash('success', $this->translator->trans('forum.watch.off'));
+
+            return $this->redirectToRoute('forum_index');
+        }
         $watching = $this->watchService->toggle($topic, $user);
         $this->addFlash('success', $this->translator->trans($watching ? 'forum.watch.on' : 'forum.watch.off'));
 
@@ -208,7 +220,7 @@ final class ForumToolsController extends AbstractController
         /** @var User $user */
         $user = $this->getUser();
         $this->assertValidCsrf($request, 'forum_poll_vote');
-        $topic = $this->findTopicOrFail($topicId);
+        $topic = $this->findReadableTopicOrFail($topicId);
         $poll = $this->pollService->findForTopic($topic);
         if ($poll === null) {
             throw new NotFoundHttpException($this->translator->trans('forum.poll.missing'));
@@ -324,7 +336,7 @@ final class ForumToolsController extends AbstractController
         $sectionId = $request->request->getInt('section_id');
 
         if ($topicId > 0) {
-            $topic = $this->findTopicOrFail($topicId);
+            $topic = $this->findReadableTopicOrFail($topicId);
             $this->draftService->saveReply($user, $topic, $body);
         } elseif ($sectionId > 0) {
             $section = $this->sectionRepository->find($sectionId);
@@ -415,6 +427,16 @@ final class ForumToolsController extends AbstractController
     {
         $topic = $this->topicRepository->find($topicId);
         if (!$topic instanceof ForumTopic) {
+            throw new NotFoundHttpException($this->translator->trans('site.forum.topic_not_found'));
+        }
+
+        return $topic;
+    }
+
+    private function findReadableTopicOrFail(int $topicId): ForumTopic
+    {
+        $topic = $this->findTopicOrFail($topicId);
+        if (!$this->visibility->canReadTopic($topic)) {
             throw new NotFoundHttpException($this->translator->trans('site.forum.topic_not_found'));
         }
 

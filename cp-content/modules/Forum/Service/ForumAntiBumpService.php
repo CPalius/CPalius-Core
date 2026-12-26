@@ -113,7 +113,7 @@ final class ForumAntiBumpService
         // post has to refresh it — otherwise the board list keeps quoting text
         // the post no longer starts with.
         if ($topic->getFirstPostId() === $target->getId()) {
-            $topic->setPreview(mb_substr(strip_tags($target->getBody()), 0, 128));
+            $topic->setPreview(mb_substr((new ForumSpoilerMarkup())->stripForQuote($target->getBody()), 0, 128));
         }
 
         // No recordEdit(): "edited by X" is a claim about somebody revising what

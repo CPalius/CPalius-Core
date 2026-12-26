@@ -43,6 +43,7 @@ final class ForumProfileController extends AbstractController
         private readonly ForumReputationService $reputationService,
         private readonly Paginator $paginator,
         private readonly TranslatorInterface $translator,
+        private readonly \Modules\Forum\Service\ForumVisibility $visibility,
     ) {
     }
 
@@ -137,6 +138,11 @@ final class ForumProfileController extends AbstractController
 
         if (!$topic instanceof ForumTopic && $post instanceof ForumPost) {
             $topic = $post->getTopic();
+        }
+
+        // A topic the giver cannot read is not attached: the redirect below would reveal its title.
+        if ($topic instanceof ForumTopic && !$this->visibility->canReadTopic($topic)) {
+            $topic = $post = null;
         }
 
         try {
