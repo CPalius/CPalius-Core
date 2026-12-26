@@ -152,7 +152,7 @@ final class BbCodeConverter
             static function (array $m): string {
                 $name = trim(html_entity_decode($m[1], \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8'));
 
-                return $name === '' ? '' : '@'.$name;
+                return $name === '' ? '' : '@'.htmlspecialchars($name, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8');
             },
             $html,
         );
