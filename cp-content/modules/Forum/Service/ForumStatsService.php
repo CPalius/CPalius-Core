@@ -156,7 +156,7 @@ final class ForumStatsService
         $firstPost = $this->postRepository->findFirstByTopic($topic);
         if ($firstPost instanceof ForumPost) {
             $topic->setFirstPostId($firstPost->getId());
-            $topic->setPreview(mb_substr(strip_tags($firstPost->getBody()), 0, 128));
+            $topic->setPreview(mb_substr((new ForumSpoilerMarkup())->stripForQuote($firstPost->getBody()), 0, 128));
         }
 
         $topic->touch();

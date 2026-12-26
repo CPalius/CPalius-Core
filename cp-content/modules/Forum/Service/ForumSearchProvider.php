@@ -90,7 +90,7 @@ final class ForumSearchProvider implements SearchProviderInterface
                 $hits[] = new SearchHit(
                     title: $topic->getTitle(),
                     url: $url,
-                    excerpt: SearchText::snippet($post->getBody()),
+                    excerpt: SearchText::snippet((new ForumSpoilerMarkup())->stripForQuote($post->getBody())),
                     date: $post->getCreatedAt(),
                 );
                 if ($topicId !== null) {

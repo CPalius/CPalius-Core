@@ -17,6 +17,24 @@ final class BbCodeConverterTest extends TestCase
         return (new BbCodeConverter())->convert($bbcode);
     }
 
+    public function testMentionTagCannotProduceMarkup(): void
+    {
+        $encoded = '[user]&lt;img src=x onerror=alert(1)&gt;[/user]';
+
+        self::assertStringNotContainsString('<img', (new BbCodeConverter())->rewriteInHtml($encoded));
+        self::assertStringNotContainsString('<img', $this->convert('[user]&lt;img src=x&gt;[/user]'));
+    }
+
+    public function testBbCodeInsideAnAttributeIsLeftAlone(): void
+    {
+        foreach (['[url]https://a.test/ onerror=alert(1)[/url]', '[center] onerror=alert(1) [/center]'] as $payload) {
+            $html = (new BbCodeConverter())->rewriteInHtml('<img src="/a.png" alt="'.$payload.'">');
+
+            self::assertSame(1, substr_count($html, '<'), $html);
+            self::assertStringNotContainsString('[', $html);
+        }
+    }
+
     public function testConvertsTheCommonInlineTags(): void
     {
         $html = $this->convert('[b]bold[/b] and [i]italic[/i] and [u]under[/u]');

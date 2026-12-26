@@ -104,7 +104,7 @@
                         · {{ ('forum.rep.reason.' ~ rep.reason)|trans }}
                         · {{ rep.createdAt|date('d.m.Y H:i') }}
                     </div>
-                    {% if rep.topic %}
+                    {% if rep.topic and (forum_visibility is not defined or forum_visibility.canRead(rep.topic.section)) %}
                         <a class="forum-rep-item__topic" href="{{ path('forum_topic', {topicId: rep.topic.id, slug: rep.topic.slug}) }}{% if rep.post %}#post{{ rep.post.id }}{% endif %}">{{ rep.topic.title }}</a>
                     {% elseif rep.topicUrl %}
                         {# Someone else's link: rel keeps it from passing ranking or
