@@ -13,13 +13,14 @@ use Modules\Forum\Entity\ForumPost;
 use Modules\Forum\Entity\ForumSection;
 use Modules\Forum\Entity\ForumTopic;
 use Modules\Forum\ForumDiscussionState;
+use Modules\Forum\Service\ForumVisibility;
 
 /**
  * @extends ServiceEntityRepository<ForumPost>
  */
 final class ForumPostRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(ManagerRegistry $registry, private readonly ForumVisibility $visibility)
     {
         parent::__construct($registry, ForumPost::class);
     }
@@ -177,8 +178,14 @@ final class ForumPostRepository extends ServiceEntityRepository
     {
         $qb = $this->createQueryBuilder('p')
             ->leftJoin('p.topic', 't')->addSelect('t')
+            ->andWhere('p.discussionState = :visible')
+            ->andWhere('t.discussionState = :visible')
+            ->andWhere('t.mode = :normal')
+            ->setParameter('visible', ForumDiscussionState::Visible)
+            ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->orderBy('p.createdAt', 'DESC')
             ->setMaxResults($limit);
+        $this->visibility->exclude($qb);
 
         if ($contentLocale !== null && $contentLocale !== '') {
             $qb->andWhere('t.locale = :contentLocale')

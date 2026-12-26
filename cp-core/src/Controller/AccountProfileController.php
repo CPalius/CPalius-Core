@@ -94,7 +94,14 @@ final class AccountProfileController extends AbstractController
         }
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        // The address receives password resets: a borrowed session must not be able to move it.
+        if ($form->isSubmitted() && $form->isValid()
+            && strcasecmp($dto->email, (string) $user->getEmail()) !== 0
+            && !$this->passwordHasher->isPasswordValid($user, (string) $dto->currentPassword)) {
+            $form->get('currentPassword')->addError(
+                new FormError($this->translator->trans('account.profile.current_password_wrong')),
+            );
+        } elseif ($form->isSubmitted() && $form->isValid()) {
             // Identity first: it is the only part of this form that may be
             // refused or deferred, and the rest must not be saved on the
             // strength of a change that was not accepted.

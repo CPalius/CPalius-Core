@@ -1,6 +1,6 @@
 {
     "name": "Forum",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "description": "CPalius forum module: sections, topics and posts.",
     "author": "CPalius",
     "bundle": "Modules\\Forum\\ForumModule",

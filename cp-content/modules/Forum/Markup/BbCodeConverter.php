@@ -59,6 +59,14 @@ final class BbCodeConverter
             return $html;
         }
 
+        // Brackets inside a tag are not BBCode: the markup a conversion emits carries quotes that would close the
+        // surrounding attribute and turn the rest of its value into live attributes.
+        $html = (string) preg_replace_callback(
+            '#<[a-zA-Z/!](?:"[^"]*"|\'[^\']*\'|[^\'">])*>#',
+            static fn (array $m): string => str_replace('[', '&#91;', $m[0]),
+            $html,
+        );
+
         return $this->applyTags($html);
     }
 
@@ -152,6 +160,7 @@ final class BbCodeConverter
             static function (array $m): string {
                 $name = trim(html_entity_decode($m[1], \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8'));
 
+                // Decoded only to trim; escaped again because this output is shown as HTML.
                 return $name === '' ? '' : '@'.htmlspecialchars($name, \ENT_QUOTES | \ENT_SUBSTITUTE, 'UTF-8');
             },
             $html,

@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.1 - 2026-12-27
+
+Security: stored XSS in forum posts and restricted boards readable through search and lists; update the Forum module too.
+
 ## 2.8.0 - 2026-12-25
 
 One forum and blog for every language (default on new installations; existing sites keep separate editions).

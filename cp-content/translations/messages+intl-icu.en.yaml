@@ -1540,7 +1540,7 @@ aacp.users.form.last_name: "Last Name"
 aacp.users.profile.bio_field: "Bio"
 aacp.users.profile.bio_placeholder: "Tell us about yourself..."
 aacp.users.profile.current_password: "Current Password"
-aacp.users.profile.current_password_help: "Verify your current password to set a new one."
+aacp.users.profile.current_password_help: "Verify your current password to set a new one or to change your e-mail address."
 aacp.users.profile.new_password: "New Password"
 aacp.users.profile.new_password_help: "If left empty, your password will not change."
 

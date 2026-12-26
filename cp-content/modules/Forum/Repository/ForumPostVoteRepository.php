@@ -12,6 +12,7 @@ use Modules\Forum\Entity\ForumPost;
 use Modules\Forum\Entity\ForumPostVote;
 use Modules\Forum\Entity\ForumTopic;
 use Modules\Forum\ForumDiscussionState;
+use Modules\Forum\Service\ForumVisibility;
 
 /**
  * Replaces ForumPostLikeRepository and ForumPostDislikeRepository, which were
@@ -23,7 +24,7 @@ use Modules\Forum\ForumDiscussionState;
  */
 final class ForumPostVoteRepository extends ServiceEntityRepository
 {
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(ManagerRegistry $registry, private readonly ForumVisibility $visibility)
     {
         parent::__construct($registry, ForumPostVote::class);
     }
@@ -152,7 +153,7 @@ final class ForumPostVoteRepository extends ServiceEntityRepository
      */
     public function createPublicByUserQueryBuilder(User $user, int $vote): QueryBuilder
     {
-        return $this->createQueryBuilder('v')
+        $qb = $this->createQueryBuilder('v')
             ->innerJoin('v.post', 'p')->addSelect('p')
             ->innerJoin('p.topic', 't')->addSelect('t')
             ->leftJoin('p.author', 'a')->addSelect('a')
@@ -166,6 +167,10 @@ final class ForumPostVoteRepository extends ServiceEntityRepository
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->setParameter('visible', ForumDiscussionState::Visible)
             ->orderBy('v.createdAt', 'DESC');
+
+        $this->visibility->exclude($qb);
+
+        return $qb;
     }
 
     /**

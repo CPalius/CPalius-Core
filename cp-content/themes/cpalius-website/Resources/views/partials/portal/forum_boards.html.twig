@@ -37,7 +37,7 @@
                         <td class="portal-board-table__col-stat">{{ board.topicCount }}</td>
                         <td class="portal-board-table__col-stat">{{ board.postCount }}</td>
                         <td class="portal-board-table__col-last">
-                            {% if board.lastTopicTitle %}
+                            {% if board.lastTopicTitle and (forum_visibility is not defined or forum_visibility.canShowLastPost(board)) %}
                                 <span class="portal-board-table__last-title">{{ board.lastTopicTitle|slice(0, 42) }}{% if board.lastTopicTitle|length > 42 %}…{% endif %}</span>
                                 <span class="portal-board-table__last-meta">
                                     {{ board.lastPosterName|default('') }}

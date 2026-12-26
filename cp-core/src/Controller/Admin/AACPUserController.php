@@ -508,6 +508,12 @@ final class AACPUserController extends AbstractController
                 $form->get('email')->addError(
                     new FormError($this->translator->trans('aacp.users.email_taken')),
                 );
+            } elseif (strcasecmp($dto->email, (string) $user->getEmail()) !== 0
+                && !$this->passwordHasher->isPasswordValid($user, (string) $dto->currentPassword)) {
+                // The address receives password resets: a borrowed session must not be able to move it.
+                $form->get('currentPassword')->addError(
+                    new FormError($this->translator->trans('aacp.users.current_password_wrong')),
+                );
             } elseif (!$this->applyPasswordChangeIfRequested($dto, $user, $form)) {
                 // applyPasswordChangeIfRequested() already added form errors.
             } else {
