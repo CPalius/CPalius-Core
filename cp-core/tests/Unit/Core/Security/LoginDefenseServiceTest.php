@@ -54,7 +54,7 @@ final class LoginDefenseServiceTest extends TestCase
             'security.waf_autoban_minutes' => 1440,
         ]);
 
-        $this->flood = new FloodService(new ArrayAdapter(storeSerialized: false), $this->settings);
+        $this->flood = new FloodService($this->connection, new ArrayAdapter(storeSerialized: false), $this->settings);
         $this->bans = new IpBanService($this->connection, new IpMatcher(), $this->settings);
 
         $recorder = new SecurityEventRecorder(

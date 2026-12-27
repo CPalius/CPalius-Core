@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Core\Aacp\SystemWidgetData;
 use App\Core\Aacp\SystemWidgetProviderInterface;
 use App\Core\Admin\PlatformPulseService;
+use App\Core\Mail\CpMailerService;
 use App\Core\Admin\StudioDashboardLayout;
 use App\Core\Annotation\CpAdminMenu;
 use App\Core\Analytics\VisitorStatsProviderInterface;
@@ -115,6 +116,7 @@ final class AACPController
         private readonly bool $kernelDebug,
         #[Autowire('%env(MAILER_DSN)%')]
         private readonly string $mailerDsn,
+        private readonly CpMailerService $cpMailer,
         private readonly OptionalRedis $redis,
         private readonly PlatformPulseService $platformPulse,
         private readonly FloodService $flood,
@@ -547,6 +549,18 @@ final class AACPController
     {
         if (LoginTargetPath::isBrowserDocument($request)) {
             return new RedirectResponse('/aacp');
+        }
+
+        // The native file session handler holds an exclusive lock on the session file for the
+        // whole request whenever a session is touched (checking IS_GRANTED above already did).
+        // This poll fires every few seconds from every open tab and writes nothing of its own, so
+        // closing the session here — instead of only when PHP exits at the end of the request —
+        // means it no longer queues up behind this poll: an administrator navigating to another
+        // AACP page while a slow poll is in flight used to wait for that poll's lock to clear,
+        // which on a cold cache (the ~580 ms case below) was long enough to feel like the panel
+        // itself had hung, on sites of any size since this has nothing to do with content volume.
+        if ($request->hasSession()) {
+            $request->getSession()->save();
         }
 
         // The dashboard asks every few seconds, from every open tab and every administrator, and the
@@ -1389,10 +1403,25 @@ final class AACPController
     }
 
     /**
+     * "Configured" has to mean the same thing here as it does when the app actually sends a
+     * mail: CpMailerService::canSend() reads AACP's own mail settings (SMTP host/from, or an
+     * OAuth connection) at send time, not MAILER_DSN — that env var is only the default
+     * Messenger/Mailer transport and stays "null://null" on an install that uses the AACP mail
+     * screen instead. Checking MAILER_DSN here used to report "not configured" on an
+     * installation that was sending real mail through the settings screen just fine.
+     *
      * @return array{configured: bool, dsn: string}
      */
     private function readMailerStatus(): array
     {
+        if ($this->cpMailer->isEnabled() && $this->cpMailer->canSend()) {
+            $host = trim((string) $this->settingsRegistry->get('mail.smtp_host', ''));
+            $oauthProvider = trim((string) $this->settingsRegistry->get('mail.oauth_provider', ''));
+            $label = $oauthProvider !== '' ? 'OAuth: '.$oauthProvider : ($host !== '' ? 'SMTP: '.$host : '—');
+
+            return ['configured' => true, 'dsn' => $label];
+        }
+
         $dsn = trim($this->mailerDsn);
         $configured = $dsn !== '' && !str_starts_with($dsn, 'null://');
         $masked = preg_replace('#://([^:/@]+):([^@/]+)@#', '://$1:***@', $dsn) ?? $dsn;

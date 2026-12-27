@@ -27,7 +27,7 @@
                 <ul class="aacp-pulse-findings">
                     {% for finding in pulse.integrity.findings|slice(0, card.limitValue) %}
                         <li>
-                            <span class="aacp-sev {{ sevClass[finding.severity]|default('aacp-sev-info') }}">{{ finding.severity }}</span>
+                            <span class="aacp-sev {{ sevClass[finding.severity]|default('aacp-sev-info') }}">{{ ('aacp.security.severity.' ~ finding.severity)|trans }}</span>
                             <span class="aacp-pulse-finding-title" title="{{ finding.detail }}">{{ finding.title }}</span>
                         </li>
                     {% endfor %}

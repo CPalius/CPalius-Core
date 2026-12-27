@@ -461,7 +461,18 @@ final class ForumTopicService
 
     private function sanitizeBody(string $body): string
     {
-        return $this->censorService->apply($this->richTextSanitizer->sanitize(nl2br(trim($body), false)));
+        $trimmed = trim($body);
+
+        // The composer always submits real HTML (block tags carry their own line
+        // breaks); nl2br is only for the no-JS fallback, where a plain textarea
+        // submits raw text with literal newlines and no markup. Running it on the
+        // composer's HTML added a stray <br> after every block tag, and inside
+        // <pre>/<code> it broke the code's own line breaks.
+        $html = $trimmed !== '' && strip_tags($trimmed) === $trimmed
+            ? nl2br($trimmed, false)
+            : $trimmed;
+
+        return $this->censorService->apply($this->richTextSanitizer->sanitize($html));
     }
 
     /**

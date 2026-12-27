@@ -157,8 +157,27 @@ final class ForumActivityService
     {
         $items = [];
         foreach ($topics as $topic) {
-            $postCount = $topic->getPostCount();
-            $items[] = [
+            // A topic whose section's lazy reference cannot be resolved (seen in production: a
+            // handful of topics a moment after their section was removed) must drop only that one
+            // row from the feed, not crash the whole activity list for every other topic in it.
+            try {
+                $items[] = $this->mapTopic($topic, $type, $useCreatedAt);
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function mapTopic(ForumTopic $topic, string $type, bool $useCreatedAt): array
+    {
+        $postCount = $topic->getPostCount();
+
+        return [
                 'type' => $type,
                 'layout' => 'thread',
                 'id' => $topic->getId(),
@@ -177,10 +196,7 @@ final class ForumActivityService
                 'replyCount' => max(0, $postCount - 1),
                 'viewCount' => $topic->getViewCount(),
                 'at' => $useCreatedAt ? $topic->getCreatedAt() : $topic->getUpdatedAt(),
-            ];
-        }
-
-        return $items;
+        ];
     }
 
     /**

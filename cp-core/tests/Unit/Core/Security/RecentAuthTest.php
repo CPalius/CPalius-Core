@@ -8,6 +8,7 @@ use App\Core\Security\Flood\FloodService;
 use App\Core\Security\Reauth\RecentAuth;
 use App\Core\Security\TwoFactor\TwoFactorService;
 use App\Core\Settings\SettingsRegistry;
+use App\Tests\Unit\Core\Security\Support\SecurityTestDatabase;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -25,7 +26,7 @@ final class RecentAuthTest extends TestCase
             $settings,
             $this->createMock(UserPasswordHasherInterface::class),
             (new \ReflectionClass(TwoFactorService::class))->newInstanceWithoutConstructor(),
-            new FloodService(new ArrayAdapter(), $settings),
+            new FloodService(SecurityTestDatabase::connect(), new ArrayAdapter(), $settings),
         );
     }
 

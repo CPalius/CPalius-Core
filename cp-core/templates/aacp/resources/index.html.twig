@@ -66,7 +66,7 @@
                                     {% if canDelete %}
                                         <form method="post" action="{{ path('aacp_resource_delete', {name: definition.name, id: entity.id}) }}" data-confirm="{{ 'aacp.resources.delete_confirm'|trans|e('html_attr') }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('resource_' ~ definition.name) }}">
-                                            <button type="submit" class="text-fs-xs font-medium !text-slate-400 hover:!text-danger-300">{{ 'aacp.fields.form.delete'|trans }}</button>
+                                            <button type="submit" class="text-fs-xs font-medium !text-slate-400 hover:!text-danger-300">{{ 'aacp.resources.delete_action'|trans }}</button>
                                         </form>
                                     {% endif %}
                                 </div>

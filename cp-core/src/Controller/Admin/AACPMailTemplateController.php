@@ -202,7 +202,7 @@ final class AACPMailTemplateController extends AbstractController
         $choices = [];
 
         foreach ($this->roles->getAllRoleIds() as $roleId) {
-            $choices[$roleId] = $this->roles->getLabel($roleId) ?? $roleId;
+            $choices[$roleId] = $this->translator->trans($this->roles->getLabel($roleId) ?? $roleId);
         }
 
         return $choices;

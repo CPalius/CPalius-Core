@@ -121,7 +121,7 @@ final class ForumPostRepository extends ServiceEntityRepository
      */
     public function findLatestPublic(int $limit = 10, int $offset = 0): array
     {
-        return $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->innerJoin('p.topic', 't')->addSelect('t')
             ->leftJoin('t.section', 's')->addSelect('s')
             ->leftJoin('p.author', 'a')->addSelect('a')
@@ -132,9 +132,10 @@ final class ForumPostRepository extends ServiceEntityRepository
             ->setParameter('visible', ForumDiscussionState::Visible)
             ->orderBy('p.createdAt', 'DESC')
             ->setFirstResult(max(0, $offset))
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
+            ->setMaxResults($limit);
+        $this->visibility->exclude($qb);
+
+        return $qb->getQuery()->getResult();
     }
 
     public function findLastByTopic(ForumTopic $topic): ?ForumPost
@@ -292,7 +293,7 @@ final class ForumPostRepository extends ServiceEntityRepository
      */
     public function countPublicByAuthor(User $author): int
     {
-        return (int) $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->select('COUNT(p.id)')
             ->innerJoin('p.topic', 't')
             ->andWhere('p.author = :author')
@@ -300,9 +301,10 @@ final class ForumPostRepository extends ServiceEntityRepository
             ->andWhere('t.discussionState = :visible')
             ->setParameter('author', $author)
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
-            ->setParameter('visible', ForumDiscussionState::Visible)
-            ->getQuery()
-            ->getSingleScalarResult();
+            ->setParameter('visible', ForumDiscussionState::Visible);
+        $this->visibility->exclude($qb);
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
     }
 
     /**
@@ -312,15 +314,21 @@ final class ForumPostRepository extends ServiceEntityRepository
      */
     public function findMemberPostCounts(int $limit, int $offset): array
     {
-        $rows = $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->select('IDENTITY(p.author) AS userId, COUNT(p.id) AS cnt')
+            ->innerJoin('p.topic', 't')
             ->andWhere('p.author IS NOT NULL')
+            ->andWhere('t.mode = :normal')
+            ->andWhere('t.discussionState = :visible')
+            ->setParameter('normal', ForumTopic::MODE_NORMAL)
+            ->setParameter('visible', ForumDiscussionState::Visible)
             ->groupBy('p.author')
             ->orderBy('cnt', 'DESC')
             ->setMaxResults($limit)
-            ->setFirstResult($offset)
-            ->getQuery()
-            ->getResult();
+            ->setFirstResult($offset);
+        $this->visibility->exclude($qb);
+
+        $rows = $qb->getQuery()->getResult();
 
         $map = [];
         foreach ($rows as $row) {
@@ -341,7 +349,7 @@ final class ForumPostRepository extends ServiceEntityRepository
             return [];
         }
 
-        $rows = $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->select('IDENTITY(p.author) AS userId, COUNT(p.id) AS cnt')
             ->innerJoin('p.topic', 't')
             ->andWhere('p.author IN (:userIds)')
@@ -350,9 +358,10 @@ final class ForumPostRepository extends ServiceEntityRepository
             ->setParameter('userIds', $userIds)
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->setParameter('visible', ForumDiscussionState::Visible)
-            ->groupBy('p.author')
-            ->getQuery()
-            ->getResult();
+            ->groupBy('p.author');
+        $this->visibility->exclude($qb);
+
+        $rows = $qb->getQuery()->getResult();
 
         $map = [];
         foreach ($rows as $row) {
@@ -383,7 +392,7 @@ final class ForumPostRepository extends ServiceEntityRepository
 
     public function createPublicByAuthorQueryBuilder(User $author): QueryBuilder
     {
-        return $this->createQueryBuilder('p')
+        $qb = $this->createQueryBuilder('p')
             ->innerJoin('p.topic', 't')
             ->andWhere('p.author = :author')
             ->andWhere('t.mode = :normal')
@@ -393,5 +402,8 @@ final class ForumPostRepository extends ServiceEntityRepository
             ->setParameter('normal', ForumTopic::MODE_NORMAL)
             ->setParameter('visible', ForumDiscussionState::Visible)
             ->orderBy('p.createdAt', 'DESC');
+        $this->visibility->exclude($qb);
+
+        return $qb;
     }
 }

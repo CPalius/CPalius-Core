@@ -91,7 +91,7 @@ final class SecurityAuditorTest extends TestCase
             $registry,
             new RoleConfigManager(new CapabilityRegistry(), sys_get_temp_dir().'/cp-no-roles', $cache),
             $this->createMock(EntityManagerInterface::class),
-            new FloodService($cache, $registry),
+            new FloodService($this->connection, $cache, $registry),
             new SecurityEventRecorder(
                 $this->createMock(TelemetryLogRepository::class),
                 new RequestStack(),

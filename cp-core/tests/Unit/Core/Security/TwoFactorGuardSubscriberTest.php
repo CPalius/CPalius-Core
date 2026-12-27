@@ -80,7 +80,7 @@ final class TwoFactorGuardSubscriberTest extends TestCase
             $this->settings,
             new RoleConfigManager(new CapabilityRegistry(), sys_get_temp_dir().'/cp-no-roles', $cache),
             $this->createMock(EntityManagerInterface::class),
-            new FloodService($cache, $this->settings),
+            new FloodService(SecurityTestDatabase::connect(), $cache, $this->settings),
             new SecurityEventRecorder(
                 $this->createMock(TelemetryLogRepository::class),
                 new RequestStack(),

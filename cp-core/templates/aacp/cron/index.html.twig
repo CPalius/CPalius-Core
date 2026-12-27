@@ -34,11 +34,19 @@
                         </div>
                     </div>
 
+                    {% set masked = '••••••••••••••••••••••••' %}
                     <div>
                         <label class="mb-1 block text-fs-xs font-semibold uppercase tracking-wide !text-slate-500">
                             {{ 'aacp.cron.endpoint.crontab_label'|trans }}
                         </label>
-                        <pre class="overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300">{{ endpoint.crontab }}</pre>
+                        <div class="flex items-start gap-2">
+                            <pre class="w-full overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300"
+                                 data-cron-secret
+                                 data-masked="{{ endpoint.crontab|replace({(endpoint.token): masked}) }}"
+                                 data-full="{{ endpoint.crontab }}">{{ endpoint.crontab|replace({(endpoint.token): masked}) }}</pre>
+                            <button type="button" class="btn btn-secondary shrink-0" data-cron-reveal>{{ 'aacp.cron.endpoint.reveal'|trans }}</button>
+                            <button type="button" class="btn btn-secondary shrink-0" data-cron-copy data-cron-copy-full>{{ 'aacp.cron.endpoint.copy'|trans }}</button>
+                        </div>
                         <p class="mt-1 text-fs-xs !text-slate-500">{{ 'aacp.cron.endpoint.crontab_hint'|trans }}</p>
                     </div>
 
@@ -46,7 +54,14 @@
                         <label class="mb-1 block text-fs-xs font-semibold uppercase tracking-wide !text-slate-500">
                             {{ 'aacp.cron.endpoint.cli_label'|trans }}
                         </label>
-                        <pre class="overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300">{{ endpoint.cli }}</pre>
+                        <div class="flex items-start gap-2">
+                            <pre class="w-full overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300"
+                                 data-cron-secret
+                                 data-masked="{{ endpoint.cli|replace({(endpoint.token): masked}) }}"
+                                 data-full="{{ endpoint.cli }}">{{ endpoint.cli|replace({(endpoint.token): masked}) }}</pre>
+                            <button type="button" class="btn btn-secondary shrink-0" data-cron-reveal>{{ 'aacp.cron.endpoint.reveal'|trans }}</button>
+                            <button type="button" class="btn btn-secondary shrink-0" data-cron-copy data-cron-copy-full>{{ 'aacp.cron.endpoint.copy'|trans }}</button>
+                        </div>
                     </div>
                 </div>
             {% else %}
@@ -195,6 +210,36 @@
                     });
                 });
             }
+
+            // CRON_TOKEN starts masked in the DOM text: the secret still has to be present as a
+            // data attribute for copy-to-clipboard to work, but nobody reading over a shoulder,
+            // screen-sharing, or screenshotting the panel sees it until they deliberately reveal it.
+            const revealLabel = {{ 'aacp.cron.endpoint.reveal'|trans|json_encode|raw }};
+            const hideLabel = {{ 'aacp.cron.endpoint.hide'|trans|json_encode|raw }};
+            document.querySelectorAll('[data-cron-reveal]').forEach(function (button) {
+                const pre = button.closest('.flex')?.querySelector('[data-cron-secret]');
+                if (!pre) return;
+                let revealed = false;
+                button.addEventListener('click', function () {
+                    revealed = !revealed;
+                    pre.textContent = revealed ? pre.dataset.full : pre.dataset.masked;
+                    button.textContent = revealed ? hideLabel : revealLabel;
+                });
+            });
+            document.querySelectorAll('[data-cron-copy-full]').forEach(function (button) {
+                const pre = button.closest('.flex')?.querySelector('[data-cron-secret]');
+                if (!pre) return;
+                const copiedLabel = {{ 'aacp.cron.endpoint.copied'|trans|json_encode|raw }};
+                button.addEventListener('click', function () {
+                    const value = pre.dataset.full;
+                    const done = navigator.clipboard ? navigator.clipboard.writeText(value) : Promise.resolve();
+                    Promise.resolve(done).then(function () {
+                        const original = button.textContent;
+                        button.textContent = copiedLabel;
+                        setTimeout(function () { button.textContent = original; }, 1500);
+                    });
+                });
+            });
 
             const csrfToken = {{ csrf_token|json_encode|raw }};
             const consoleEl = document.getElementById('cp-cron-console');

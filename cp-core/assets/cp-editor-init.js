@@ -79,6 +79,12 @@ cpEditorStyle.innerHTML = `
         border-color: #ef4444 !important;
         box-shadow: 0 0 0 1px #ef4444 !important;
     }
+    /* CKEditor's own surface is always white, but .ck-content sets no color of
+       its own, so it inherits the dark AACP shell's near-white body text and
+       renders white-on-white. Pin it back to CKEditor's intended dark text. */
+    .ck-content {
+        color: #1f2937;
+    }
 `;
 document.head.appendChild(cpEditorStyle);
 

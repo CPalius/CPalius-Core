@@ -1135,6 +1135,24 @@
   word-wrap: break-word;
 }
 
+.forum-post__body h1,
+.forum-post__body h2,
+.forum-post__body h3,
+.forum-post__body h4,
+.forum-post__body h5,
+.forum-post__body h6 {
+  font-family: var(--cp-font-heading);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--cp-dark);
+  margin: 0.8em 0 0.4em;
+}
+.forum-post__body h1 { font-size: var(--fs-2xl); }
+.forum-post__body h2 { font-size: var(--fs-xl); }
+.forum-post__body h3 { font-size: var(--fs-lg); }
+.forum-post__body h4,
+.forum-post__body h5,
+.forum-post__body h6 { font-size: var(--fs-base); }
 .forum-post__body p { color: var(--cp-text); margin-bottom: 1em; }
 .forum-post__body p:last-child { margin-bottom: 0; }
 .forum-post__body a { color: var(--cp-accent-text); text-decoration: underline; }

@@ -10,8 +10,8 @@ use App\Core\Security\Flood\FloodService;
 use App\Core\Security\Repository\TelemetryLogRepository;
 use App\Core\Security\Service\SecurityEventRecorder;
 use App\Tests\Unit\Core\Security\Support\ArraySettings;
-use App\Tests\Unit\Core\Security\Support\ExplodingCachePool;
 use App\Tests\Unit\Core\Security\Support\SecurityClock;
+use App\Tests\Unit\Core\Security\Support\SecurityTestDatabase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -39,7 +39,7 @@ final class CspReportControllerTest extends TestCase
     protected function setUp(): void
     {
         $this->settings = new ArraySettings(['security.flood_enabled' => true]);
-        $this->flood = new FloodService(new ArrayAdapter(storeSerialized: false), $this->settings);
+        $this->flood = new FloodService(SecurityTestDatabase::connect(), new ArrayAdapter(storeSerialized: false), $this->settings);
 
         $repository = $this->createMock(TelemetryLogRepository::class);
         $repository->method('insertRow')->willReturnCallback(
@@ -201,9 +201,10 @@ final class CspReportControllerTest extends TestCase
 
     /**
      * Anonymous abuse endpoints fail closed: if the limiter cannot answer, the
-     * report is refused rather than written.
+     * report is refused rather than written. The attempt count lives in the database now
+     * (see FloodService), so that — not the cache — is what "the limiter cannot answer" means.
      */
-    public function testTheLimiterFailsClosedWhenTheCacheIsUnreachable(): void
+    public function testTheLimiterFailsClosedWhenTheDatabaseIsUnreachable(): void
     {
         $controller = new CspReportController(
             new SecurityEventRecorder(
@@ -212,7 +213,7 @@ final class CspReportControllerTest extends TestCase
                 $this->createMock(Security::class),
                 new NullLogger(),
             ),
-            new FloodService(new ExplodingCachePool(), $this->settings),
+            new FloodService(SecurityTestDatabase::exploding(), new ArrayAdapter(storeSerialized: false), $this->settings),
         );
 
         $request = Request::create('/_cp/csp-report', 'POST', [], [], [], [], $this->report());

@@ -19,6 +19,15 @@ use Psr\Log\LoggerInterface;
  * including AACP. ModuleEventListenerGuardPass rewrites every such
  * module-owned listener to run through an instance of this class instead.
  *
+ * ModuleDoctrineListenerGuardPass reuses the very same class for
+ * #[AsDoctrineListener]/doctrine.event_listener: Doctrine's EventManager is a
+ * second, independent dispatcher that fires on every flush() and every entity
+ * load in the whole app — onFlush and postLoad have no entity filter at
+ * Doctrine's own registration level, so a module's listener throwing there
+ * breaks unrelated core saves and reads, not just its own module's. Doctrine
+ * calls the listener method named after the event (onFlush, preUpdate, ...)
+ * rather than Symfony's fixed __invoke(), hence __call() below.
+ *
  * One instance wraps exactly one (service, method, event) triple — the
  * compiler pass creates one per listener entry rather than reusing a shared
  * instance, so a failure is attributable to a single, named source.
@@ -44,6 +53,18 @@ final class ModuleEventListenerGuard
         }
     }
 
+    /**
+     * @param array<mixed> $arguments
+     */
+    public function __call(string $name, array $arguments): void
+    {
+        try {
+            $this->inner->{$name}(...$arguments);
+        } catch (\Throwable $e) {
+            $this->quarantine($e);
+        }
+    }
+
     private function quarantine(\Throwable $e): void
     {
         $this->logger->warning('Module event listener failed during execution and was skipped.', [
@@ -59,7 +80,7 @@ final class ModuleEventListenerGuard
         }
 
         $line = sprintf(
-            '[%s] Kernel event "%s": %s skipped at runtime because it failed. Reason: %s',
+            '[%s] Event "%s": %s skipped at runtime because it failed. Reason: %s',
             date('Y-m-d H:i:s'),
             $this->eventName,
             $this->sourceLabel,

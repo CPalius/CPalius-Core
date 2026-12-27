@@ -10,6 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Modules\BrokenBoot\BrokenBootModule;
 use Modules\Healthy\HealthyModule;
+use Modules\ThrowingDoctrineListener\BrokenFlushListener;
+use Modules\ThrowingDoctrineListener\ThrowingDoctrineListenerModule;
 use Modules\ThrowingListener\BrokenRequestSubscriber;
 use Modules\ThrowingListener\ThrowingListenerModule;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -303,6 +305,85 @@ final class ModuleIsolationTest extends TestCase
         );
     }
 
+    // Claim 7 — Isolation covers Doctrine's own event system too, not just Symfony's
+
+    /**
+     * Doctrine's EventManager is a second dispatcher a module can hook into
+     * (#[AsDoctrineListener], exactly how ClientBilling\KbSaveListener and
+     * Marketplace\MarketplaceIndexNow do it for real). onFlush has no per-entity
+     * filter at Doctrine's own registration level — it fires on every flush()
+     * anywhere in the app — so a module's listener throwing there used to break
+     * saving a CORE entity (a Setting here) that has nothing to do with the
+     * module at all. ModuleDoctrineListenerGuardPass closes that door.
+     */
+    public function testSavingACoreEntityStillWorksWhileAModuleDoctrineListenerThrowsOnEveryFlush(): void
+    {
+        $kernel = new DoctrineListenerFailureTestKernel('test', true);
+
+        try {
+            $kernel->boot();
+            $container = $kernel->getContainer()->get('test.service_container');
+
+            /** @var EntityManagerInterface $em */
+            $em = $container->get(EntityManagerInterface::class);
+            $metadata = $em->getMetadataFactory()->getAllMetadata();
+            $schemaTool = new SchemaTool($em);
+            $schemaTool->dropSchema($metadata);
+            $schemaTool->createSchema($metadata);
+
+            $setting = new \App\Entity\Setting('cpalius.module_isolation_test.probe', 'core');
+            $setting->setSettingValue('ok');
+            $em->persist($setting);
+
+            // Failure here means onFlush's module listener took the whole save down —
+            // a "Core Never Dies" violation for a feature that has nothing to do with it.
+            $em->flush();
+
+            self::assertNotNull(
+                $setting->getId(),
+                'Cekirdek bir Setting kaydi, ilgisiz bir modulun onFlush dinleyicisi '
+                .'yuzunden hic kaydedilemedi — "Core Never Dies" ihlali.',
+            );
+        } finally {
+            $kernel->shutdown();
+        }
+    }
+
+    /** The failing Doctrine listener's real reason must be diagnosable, same as the Symfony-dispatcher path. */
+    public function testBrokenModuleDoctrineListenerIsLoggedWithItsRealReason(): void
+    {
+        $kernel = new DoctrineListenerFailureTestKernel('test', true);
+
+        try {
+            $kernel->boot();
+            $container = $kernel->getContainer()->get('test.service_container');
+
+            /** @var EntityManagerInterface $em */
+            $em = $container->get(EntityManagerInterface::class);
+            $metadata = $em->getMetadataFactory()->getAllMetadata();
+            $schemaTool = new SchemaTool($em);
+            $schemaTool->dropSchema($metadata);
+            $schemaTool->createSchema($metadata);
+
+            $setting = new \App\Entity\Setting('cpalius.module_isolation_test.probe2', 'core');
+            $setting->setSettingValue('ok');
+            $em->persist($setting);
+            $em->flush();
+        } finally {
+            $kernel->shutdown();
+        }
+
+        self::assertFileExists(
+            $this->quarantineLog,
+            'Bozuk Doctrine dinleyicisi SESSIZCE yutuldu — karantina logu hic olusmadi.',
+        );
+
+        $log = (string) file_get_contents($this->quarantineLog);
+
+        self::assertStringContainsString(BrokenFlushListener::class, $log);
+        self::assertStringContainsString(BrokenFlushListener::FAILURE_MESSAGE, $log);
+    }
+
     // Helpers
 
     /** Boots kernel and rebuilds SQLite schema — required for HTTP tests that read DB. */
@@ -391,5 +472,26 @@ final class EventListenerFailureTestKernel extends Kernel
     public function getCacheDir(): string
     {
         return $this->getProjectDir().'/cp-core/var/cache/test_event_listener_failure';
+    }
+}
+
+/**
+ * Kernel testing ModuleDoctrineListenerGuardPass: a module registers an
+ * #[AsDoctrineListener] on Events::onFlush that always throws. The compiler
+ * pass must rewrite it to run through ModuleEventListenerGuard so the
+ * exception never reaches Doctrine's EventManager.
+ */
+final class DoctrineListenerFailureTestKernel extends Kernel
+{
+    public function registerBundles(): iterable
+    {
+        yield from parent::registerBundles();
+
+        yield new ThrowingDoctrineListenerModule();
+    }
+
+    public function getCacheDir(): string
+    {
+        return $this->getProjectDir().'/cp-core/var/cache/test_doctrine_listener_failure';
     }
 }

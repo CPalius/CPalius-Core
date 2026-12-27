@@ -64,7 +64,7 @@
                                     <tr data-telemetry-id="{{ row.id }}">
                                         <td>{{ row.time }}</td>
                                         {% if telemetrySecurityEnabled %}
-                                            <td><span class="aacp-sev aacp-sev-{{ row.severity }}">{{ row.severity }}</span></td>
+                                            <td><span class="aacp-sev aacp-sev-{{ row.severity }}">{{ ('aacp.telemetry.severity.' ~ row.severity)|trans }}</span></td>
                                         {% endif %}
                                         <td>{{ row.ip }}</td>
                                         <td>{{ row.user }}</td>

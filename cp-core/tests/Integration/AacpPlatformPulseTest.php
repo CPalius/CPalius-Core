@@ -382,6 +382,32 @@ final class AacpPlatformPulseTest extends IntegrationTestCase
         return $service;
     }
 
+    /**
+     * Regression: this poll fires every few seconds from every open dashboard tab. The native
+     * file session handler holds an exclusive lock on the session file for the whole request
+     * whenever a session is touched — unless the request releases it itself, every other request
+     * sharing that session (including an administrator simply navigating to another AACP page)
+     * queues up behind whichever poll happens to be in flight. Measured standalone: five requests
+     * sharing one session and doing 0.6s of "work" each ran in 3.1s total, not in parallel.
+     */
+    public function testSystemMetricsReleasesTheSessionLockInsteadOfHoldingItForTheWholePoll(): void
+    {
+        $request = $this->pushRequest();
+        $this->authenticateAs('admin');
+        $request->getSession()->start(); // what reading the security token from a real session does
+
+        self::assertTrue($request->getSession()->isStarted(), 'Precondition: the session must actually be open to prove it gets closed.');
+
+        $this->controller()->systemMetrics($request);
+
+        self::assertFalse(
+            $request->getSession()->isStarted(),
+            'systemMetrics() must release the session (Session::save()) instead of holding its '
+            .'lock for the rest of the request — every other poll and every navigation on the '
+            .'same session queues up behind it otherwise.',
+        );
+    }
+
     private function controller(): AACPController
     {
         /** @var AACPController $controller */
