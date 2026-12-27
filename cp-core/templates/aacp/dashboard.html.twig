@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block body %}
-    {% set healthy = health.dbConnected and health.quarantinedModuleCount == 0 %}
+    {% set healthy = health.dbConnected and health.quarantinedModuleCount == 0 and not health.cronStale %}
     {% set statusKey = health.dbConnected ? (healthy ? 'aacp.dashboard.status.healthy' : 'aacp.dashboard.status.degraded') : 'aacp.dashboard.status.down' %}
     {% set telemetryMode = telemetrySecurityEnabled ? 'security' : 'visitors' %}
 

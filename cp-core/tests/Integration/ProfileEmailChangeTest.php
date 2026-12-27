@@ -36,4 +36,15 @@ final class ProfileEmailChangeTest extends IntegrationTestCase
             self::assertSame($expected, $user->getEmail());
         }
     }
+
+    public function testAccountWithoutPanelAccessIsSentToItsOwnProfile(): void
+    {
+        $this->authenticateAs('member');
+        $this->pushRequest();
+
+        $response = $this->container()->get(AACPUserController::class)->profile($this->pushRequest());
+
+        self::assertSame(302, $response->getStatusCode());
+        self::assertStringContainsString('/hesap/profil', (string) $response->headers->get('Location'));
+    }
 }

@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.3 - 2026-12-28
+
+AACP fixes: the dashboard no longer reports healthy when scheduled tasks have not run for a day; "update available" notifications are removed once that version is installed; the panel profile page is no longer shown to accounts without panel access; corrected a translation counter label and an over-long menu name.
+
 ## 2.8.2 - 2026-12-27
 
 Security: session kept valid in memory after logout/expiry, password-reset links poisoned by the Host header, abuse-limit counters beatable with parallel requests, and module code could crash a core Doctrine flush. AACP: dashboard no longer polls constantly (session-lock stalls), cron token no longer shown in plain text, duplicate cron entries removed. Forum: headings now styled, the composer's own HTML no longer corrupted on save.
