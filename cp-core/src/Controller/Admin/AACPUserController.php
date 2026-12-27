@@ -498,6 +498,11 @@ final class AACPUserController extends AbstractController
     #[Route('/aacp/profile', name: 'aacp_users_profile', methods: ['GET', 'POST'])]
     public function profile(Request $request): Response
     {
+        // Studio and member accounts have their own profile page; they must not get the panel shell.
+        if (!$this->isGranted('system.aacp.access')) {
+            return $this->redirectToRoute('account_profile');
+        }
+
         $user = $this->getCurrentUserOrFail();
         $dto = ProfileFormModel::fromUser($user);
         $form = $this->createForm(ProfileType::class, $dto);

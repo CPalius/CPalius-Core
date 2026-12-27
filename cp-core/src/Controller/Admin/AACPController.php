@@ -17,6 +17,7 @@ use App\Core\Audit\Repository\AuditLogRepository;
 use App\Core\Cache\CacheRebuildManager;
 use App\Core\Cache\OptionalRedis;
 use App\Core\Cron\CronManager;
+use App\Core\Cron\CronRunLog;
 use App\Core\Hook\HookManager;
 use App\Core\Module\ActiveModulesFileWriter;
 use App\Core\Module\ModuleRegistry;
@@ -100,6 +101,7 @@ final class AACPController
         private readonly LocaleRepository $localeRepository,
         private readonly CronManager $cronManager,
         private readonly CronJobRunRepository $cronJobRunRepository,
+        private readonly CronRunLog $cronRunLog,
         private readonly HookManager $hookManager,
         private readonly ApiKeyService $apiKeyService,
         private readonly Security $security,
@@ -572,7 +574,7 @@ final class AACPController
 
             $health = $this->buildHealthReport();
             $system = $this->buildSystemReport();
-            $healthy = $health['dbConnected'] && $health['quarantinedModuleCount'] === 0;
+            $healthy = $health['dbConnected'] && $health['quarantinedModuleCount'] === 0 && !$health['cronStale'];
             $statusKey = $health['dbConnected']
                 ? ($healthy ? 'aacp.dashboard.status.healthy' : 'aacp.dashboard.status.degraded')
                 : 'aacp.dashboard.status.down';
@@ -663,6 +665,7 @@ final class AACPController
      *     activeModuleCount: int,
      *     totalModuleCount: int,
      *     quarantinedModuleCount: int,
+     *     cronStale: bool,
      *     moduleWidgets: list<SystemWidgetData>,
      * }
      */
@@ -687,8 +690,26 @@ final class AACPController
             'activeModuleCount' => count(array_filter($modules, static fn (array $m) => $m['status'] === 'active')),
             'totalModuleCount' => count($modules),
             'quarantinedModuleCount' => count(array_filter($modules, static fn (array $m) => $m['status'] === 'quarantined')),
+            'cronStale' => $dbConnected && self::isCronStale($this->cronRunLog->all()),
             'moduleWidgets' => $this->collectModuleWidgets(),
         ];
+    }
+
+    /**
+     * No code job has run for a day: the crontab line is missing or broken.
+     *
+     * @param array<string, array{at: \DateTimeImmutable}> $lastRuns
+     */
+    public static function isCronStale(array $lastRuns, ?\DateTimeImmutable $now = null): bool
+    {
+        $limit = ($now ?? new \DateTimeImmutable())->modify('-1 day');
+        foreach ($lastRuns as $run) {
+            if ($run['at'] > $limit) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -825,6 +846,14 @@ final class AACPController
             $alerts[] = [
                 'level' => 'warning',
                 'messageKey' => 'aacp.dashboard.alert.opcache_disabled',
+                'params' => [],
+            ];
+        }
+
+        if ($health['cronStale']) {
+            $alerts[] = [
+                'level' => 'warning',
+                'messageKey' => 'aacp.dashboard.alert.cron_stale',
                 'params' => [],
             ];
         }

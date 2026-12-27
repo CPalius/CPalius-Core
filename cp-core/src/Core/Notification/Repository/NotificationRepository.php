@@ -19,6 +19,28 @@ class NotificationRepository extends ServiceEntityRepository
         parent::__construct($registry, Notification::class);
     }
 
+    /** @return list<string> */
+    public function dedupeKeys(string $eventKey): array
+    {
+        return array_values(array_map('strval', $this->createQueryBuilder('n')
+            ->select('DISTINCT n.dedupeKey')
+            ->where('n.eventKey = :event')->andWhere('n.dedupeKey IS NOT NULL')
+            ->setParameter('event', $eventKey)
+            ->getQuery()->getSingleColumnResult()));
+    }
+
+    /** @param list<string> $keys */
+    public function deleteByDedupeKeys(string $eventKey, array $keys): void
+    {
+        if ($keys === []) {
+            return;
+        }
+        $this->createQueryBuilder('n')->delete()
+            ->where('n.eventKey = :event')->andWhere('n.dedupeKey IN (:keys)')
+            ->setParameter('event', $eventKey)->setParameter('keys', $keys)
+            ->getQuery()->execute();
+    }
+
     public function findByDedupe(User $user, string $eventKey, string $dedupeKey): ?Notification
     {
         return $this->findOneBy([
