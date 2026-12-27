@@ -40,8 +40,15 @@ final class CronManager
     public function getTasks(): array
     {
         $tasks = [];
+        // Code-declared jobNames, so a same-named leftover custom DB job (e.g. one added by hand
+        // before a task was converted to #[CpCronJob], or an upgrade that renamed a job without
+        // dropping its old row) is skipped instead of listing the same job twice.
+        $codeNames = array_flip(array_column($this->cronDefinitions, 'jobName'));
 
         foreach ($this->cronJobRepository->findAllOrdered() as $cronJob) {
+            if (isset($codeNames[$cronJob->getName()])) {
+                continue;
+            }
             $tasks[] = $cronJob;
         }
 

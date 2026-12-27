@@ -19,9 +19,7 @@
     <div class="aacp-cmd"
          data-aacp-dashboard
          data-aacp-dashboard-url="{{ path('aacp_system_metrics') }}"
-         data-aacp-dashboard-interval="4000"
          data-aacp-telemetry-url="{{ path('aacp_telemetry_live_feed') }}"
-         data-aacp-telemetry-interval="3000"
          data-aacp-telemetry-rows="{{ telemetryFeedRows|default(10) }}"
          data-aacp-ban-url="{{ path('aacp_telemetry_ban_ip') }}"
          data-aacp-ban-csrf="{{ csrf_token('aacp_telemetry_ban_ip') }}"
@@ -33,6 +31,10 @@
          data-label-threat="{{ 'aacp.telemetry.chart.threat'|trans }}"
          data-label-perf-on="{{ 'aacp.dashboard.perf.online'|trans }}"
          data-label-perf-off="{{ 'aacp.dashboard.perf.offline'|trans }}"
+         data-label-sev-info="{{ 'aacp.telemetry.severity.info'|trans }}"
+         data-label-sev-warning="{{ 'aacp.telemetry.severity.warning'|trans }}"
+         data-label-sev-critical="{{ 'aacp.telemetry.severity.critical'|trans }}"
+         data-label-sev-threat="{{ 'aacp.telemetry.severity.threat'|trans }}"
          data-label-perf-na="{{ 'aacp.dashboard.perf.count_na'|trans }}"
          data-label-perf-pages-empty="{{ 'aacp.dashboard.perf.pages.empty'|trans }}"
          data-cp-layout-url="{{ path('aacp_dashboard_layout') }}"
@@ -60,6 +62,7 @@
                 <span class="aacp-cmd-uptime">{{ 'aacp.dashboard.request_time'|trans }}: <span data-aacp-dashboard-target="requestDurationMs">{{ system.requestDurationMs is not null ? system.requestDurationMs ~ ' ms' : '—' }}</span></span>
             </div>
             <div class="aacp-cmd-actions">
+                <button type="button" class="aacp-cyber-btn" data-aacp-reload="health">{{ 'aacp.dashboard.action.reload'|trans }}</button>
                 <button type="button" class="aacp-cyber-btn" data-cp-layout-open>{{ 'studio.dashboard.layout.edit'|trans }}</button>
                 <button type="button" class="aacp-cyber-btn" data-aacp-action="cache">{{ 'aacp.dashboard.action.cache_rebuild'|trans }}</button>
                 <button type="button" class="aacp-cyber-btn" data-aacp-action="opcache">{{ 'aacp.dashboard.action.opcache_flush'|trans }}</button>

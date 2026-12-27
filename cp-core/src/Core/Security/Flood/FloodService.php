@@ -5,10 +5,22 @@ declare(strict_types=1);
 namespace App\Core\Security\Flood;
 
 use App\Core\Settings\SettingsRegistry;
+use Doctrine\DBAL\Connection;
 use Psr\Cache\CacheItemPoolInterface;
 
 /**
- * Sliding-window abuse limiter. Identifiers are hashed so e-mail never appears in cache keys.
+ * Sliding-window abuse limiter. Identifiers are hashed so e-mail never appears in the row or in
+ * a cache key.
+ *
+ * The attempt window is counted from cp_flood_hits: one row per attempt. It used to be a single
+ * array read whole from cache, mutated, and written back whole — two requests arriving together
+ * both read the same "before" list and the loser's attempt was silently lost, undercounting every
+ * limiter in the app (login, 2FA, the AACP gate, password reset, registration) under a burst of
+ * concurrent requests. A bare INSERT has nothing to read first, so there is nothing for a
+ * concurrent writer to overwrite; count() then reads the real, committed rows.
+ *
+ * The hard lock (lock()/unlock()/lockedUntil()) stays on cache: it is a single SET, not a
+ * read-modify-write counter, so it was never exposed to that race.
  */
 final class FloodService
 {
@@ -22,11 +34,10 @@ final class FloodService
     public const EVENT_AACP_GATE = 'aacp_gate';
     public const EVENT_CSP_REPORT = 'csp_report';
 
-    private const PREFIX = 'cp_flood_';
     private const LOCK_PREFIX = 'cp_flood_lock_';
-    private const MAX_TRACKED = 512;
 
     public function __construct(
+        private readonly Connection $connection,
         private readonly CacheItemPoolInterface $cache,
         private readonly SettingsRegistry $settings,
     ) {
@@ -38,7 +49,7 @@ final class FloodService
     }
 
     /**
-     * @param bool $failOpen true on login so a cache outage cannot lock operators out; false on anonymous abuse paths
+     * @param bool $failOpen true on login so a cache/database outage cannot lock operators out; false on anonymous abuse paths
      */
     public function isAllowed(string $event, string $identifier, int $limit, int $window, bool $failOpen = false): bool
     {
@@ -51,7 +62,10 @@ final class FloodService
                 return false;
             }
 
-            return \count($this->load($event, $identifier, $window)) < $limit;
+            // Unguarded on purpose: a database failure here must reach this method's own
+            // catch below so $failOpen decides the outcome, not count()'s "never throws,
+            // answer 0" contract for ordinary callers.
+            return $this->countOrThrow($event, $identifier, $window) < $limit;
         } catch (\Throwable) {
             return $failOpen;
         }
@@ -68,19 +82,12 @@ final class FloodService
         }
 
         try {
-            $item = $this->cache->getItem($this->key($event, $identifier));
-            $hits = $this->prune($this->normalize($item->get()), $window);
-            $hits[] = time();
+            $this->connection->insert('cp_flood_hits', [
+                'key_hash' => $this->digest($event, $identifier),
+                'created_at' => $this->nowSql(),
+            ]);
 
-            if (\count($hits) > self::MAX_TRACKED) {
-                $hits = \array_slice($hits, -self::MAX_TRACKED);
-            }
-
-            $item->set($hits);
-            $item->expiresAfter($window + 60);
-            $this->cache->save($item);
-
-            return \count($hits);
+            return $this->countOrThrow($event, $identifier, $window);
         } catch (\Throwable) {
             return 0;
         }
@@ -89,10 +96,18 @@ final class FloodService
     public function count(string $event, string $identifier, int $window): int
     {
         try {
-            return \count($this->load($event, $identifier, $window));
+            return $this->countOrThrow($event, $identifier, $window);
         } catch (\Throwable) {
             return 0;
         }
+    }
+
+    private function countOrThrow(string $event, string $identifier, int $window): int
+    {
+        return (int) $this->connection->fetchOne(
+            'SELECT COUNT(*) FROM cp_flood_hits WHERE key_hash = :key AND created_at > :cutoff',
+            ['key' => $this->digest($event, $identifier), 'cutoff' => $this->cutoffSql($window)],
+        );
     }
 
     /**
@@ -101,9 +116,9 @@ final class FloodService
     public function clear(string $event, string $identifier): void
     {
         try {
-            $this->cache->deleteItem($this->key($event, $identifier));
+            $this->connection->delete('cp_flood_hits', ['key_hash' => $this->digest($event, $identifier)]);
         } catch (\Throwable) {
-            // Nothing to do: the window expires on its own.
+            // Nothing to do: the window expires (ages out of count()) on its own.
         }
     }
 
@@ -158,50 +173,15 @@ final class FloodService
         }
     }
 
-    /**
-     * @return list<int>
-     */
-    private function load(string $event, string $identifier, int $window): array
+    /** Formatted via an explicit timestamp (never the no-arg DateTime constructor) so the PHPUnit clock mock's time() override still reaches it. */
+    private function nowSql(): string
     {
-        $item = $this->cache->getItem($this->key($event, $identifier));
-
-        return $item->isHit() ? $this->prune($this->normalize($item->get()), $window) : [];
+        return date('Y-m-d H:i:s', time());
     }
 
-    /**
-     * @return list<int>
-     */
-    private function normalize(mixed $raw): array
+    private function cutoffSql(int $window): string
     {
-        if (!\is_array($raw)) {
-            return [];
-        }
-
-        $hits = [];
-        foreach ($raw as $value) {
-            if (\is_int($value)) {
-                $hits[] = $value;
-            }
-        }
-
-        return $hits;
-    }
-
-    /**
-     * @param list<int> $hits
-     *
-     * @return list<int>
-     */
-    private function prune(array $hits, int $window): array
-    {
-        $cutoff = time() - max(1, $window);
-
-        return array_values(array_filter($hits, static fn (int $ts): bool => $ts > $cutoff));
-    }
-
-    private function key(string $event, string $identifier): string
-    {
-        return self::PREFIX.$this->digest($event, $identifier);
+        return date('Y-m-d H:i:s', time() - max(1, $window));
     }
 
     private function digest(string $event, string $identifier): string

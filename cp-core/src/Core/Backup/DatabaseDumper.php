@@ -148,31 +148,70 @@ final class DatabaseDumper
      */
     private function writeInserts($handle, string $table, string $quotedTable): void
     {
-        $result = $this->connection->executeQuery('SELECT * FROM '.$quotedTable);
-        $columnSql = null;
-        $batch = [];
+        // PDO's MySQL driver buffers a result set client-side by default: SELECT * on a large table
+        // pulls every row into memory before this method's own 50-row batching ever runs, defeating
+        // the batching and risking an out-of-memory dump on a large installation. Unbuffered mode is
+        // safe here because nothing else queries this connection while this table's result is open
+        // (flushInsert() only writes to the file handle), and it is restored in finally so the rest
+        // of the app, sharing this same connection, is unaffected.
+        $pdo = $this->unbufferedPdoOrNull();
 
-        while (($row = $result->fetchAssociative()) !== false) {
-            if ($columnSql === null) {
-                $quotedColumns = [];
-                foreach (array_keys($row) as $column) {
-                    if (!$this->isSafeIdentifier((string) $column)) {
-                        throw new BackupException(sprintf('Unsafe column name on table "%s".', $table));
+        try {
+            $result = $this->connection->executeQuery('SELECT * FROM '.$quotedTable);
+            $columnSql = null;
+            $batch = [];
+
+            while (($row = $result->fetchAssociative()) !== false) {
+                if ($columnSql === null) {
+                    $quotedColumns = [];
+                    foreach (array_keys($row) as $column) {
+                        if (!$this->isSafeIdentifier((string) $column)) {
+                            throw new BackupException(sprintf('Unsafe column name on table "%s".', $table));
+                        }
+                        $quotedColumns[] = $this->quoteName((string) $column);
                     }
-                    $quotedColumns[] = $this->quoteName((string) $column);
+                    $columnSql = implode(', ', $quotedColumns);
                 }
-                $columnSql = implode(', ', $quotedColumns);
+
+                $batch[] = '('.$this->rowLiterals($row).')';
+                if (\count($batch) >= self::BATCH_SIZE) {
+                    $this->flushInsert($handle, $quotedTable, $columnSql, $batch);
+                    $batch = [];
+                }
             }
 
-            $batch[] = '('.$this->rowLiterals($row).')';
-            if (\count($batch) >= self::BATCH_SIZE) {
+            if ($batch !== [] && $columnSql !== null) {
                 $this->flushInsert($handle, $quotedTable, $columnSql, $batch);
-                $batch = [];
+            }
+        } finally {
+            if ($pdo instanceof \PDO) {
+                $pdo->setAttribute(self::bufferedQueryAttribute(), true);
             }
         }
+    }
 
-        if ($batch !== [] && $columnSql !== null) {
-            $this->flushInsert($handle, $quotedTable, $columnSql, $batch);
+    /**
+     * Switches the connection to unbuffered mode and returns the native PDO handle to restore it
+     * afterward, or null when that is not possible (not MySQL, not PDO, or the attribute is
+     * refused) — writeInserts() then simply keeps the default buffered behaviour.
+     */
+    private function unbufferedPdoOrNull(): ?\PDO
+    {
+        if (!$this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            return null;
+        }
+
+        try {
+            $native = $this->connection->getNativeConnection();
+            if (!$native instanceof \PDO) {
+                return null;
+            }
+
+            $native->setAttribute(self::bufferedQueryAttribute(), false);
+
+            return $native;
+        } catch (\Throwable) {
+            return null;
         }
     }
 
@@ -274,6 +313,12 @@ final class DatabaseDumper
         }
 
         return '"'.$name.'"';
+    }
+
+    /** PDO::MYSQL_ATTR_USE_BUFFERED_QUERY is deprecated as of PHP 8.5 in favour of the namespaced Pdo\Mysql class. */
+    private static function bufferedQueryAttribute(): int
+    {
+        return \defined('Pdo\Mysql::ATTR_USE_BUFFERED_QUERY') ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY : \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY;
     }
 
     private function isSafeIdentifier(string $name): bool

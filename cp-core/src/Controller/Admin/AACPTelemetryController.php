@@ -59,6 +59,15 @@ final class AACPTelemetryController
             return new RedirectResponse('/aacp');
         }
 
+        // Same fix as AACPController::systemMetrics(): release the session's exclusive file lock
+        // immediately instead of holding it for this poll's whole duration. This endpoint and the
+        // system-metrics one fire every 3-4 seconds from every open dashboard tab; without this,
+        // every other request on the same session — including the admin simply navigating to
+        // another AACP page — queues up behind whichever poll happens to be in flight.
+        if ($request->hasSession()) {
+            $request->getSession()->save();
+        }
+
         $afterId = $request->query->getInt('after_id', 0);
         $after = $afterId > 0 ? $afterId : null;
         $securityOn = (bool) $this->settingsRegistry->get('telemetry.security_enabled', false);

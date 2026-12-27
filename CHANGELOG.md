@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.2 - 2026-12-27
+
+Security: session kept valid in memory after logout/expiry, password-reset links poisoned by the Host header, abuse-limit counters beatable with parallel requests, and module code could crash a core Doctrine flush. AACP: dashboard no longer polls constantly (session-lock stalls), cron token no longer shown in plain text, duplicate cron entries removed. Forum: headings now styled, the composer's own HTML no longer corrupted on save.
+
 ## 2.8.1 - 2026-12-27
 
 Security: stored XSS in forum posts and restricted boards readable through search and lists; update the Forum module too.

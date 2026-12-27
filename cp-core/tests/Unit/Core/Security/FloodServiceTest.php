@@ -8,8 +8,9 @@ use App\Core\Security\Flood\FloodService;
 use App\Tests\Unit\Core\Security\Support\ArraySettings;
 use App\Tests\Unit\Core\Security\Support\ExplodingCachePool;
 use App\Tests\Unit\Core\Security\Support\ExplodingSettings;
-use App\Tests\Unit\Core\Security\Support\PoisonedCachePool;
 use App\Tests\Unit\Core\Security\Support\SecurityClock;
+use App\Tests\Unit\Core\Security\Support\SecurityTestDatabase;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -29,6 +30,7 @@ final class FloodServiceTest extends TestCase
     private const EVENT = FloodService::EVENT_LOGIN_IP;
     private const ID = 'ali@example.com';
 
+    private Connection $connection;
     private ArrayAdapter $cache;
     private ArraySettings $settings;
     private FloodService $flood;
@@ -40,9 +42,10 @@ final class FloodServiceTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->connection = SecurityTestDatabase::connect();
         $this->cache = new ArrayAdapter(storeSerialized: false);
         $this->settings = new ArraySettings(['security.flood_enabled' => true]);
-        $this->flood = new FloodService($this->cache, $this->settings);
+        $this->flood = new FloodService($this->connection, $this->cache, $this->settings);
     }
 
     public function testUnderTheLimitIsAllowed(): void
@@ -83,6 +86,21 @@ final class FloodServiceTest extends TestCase
         self::assertSame(1, $this->flood->register(self::EVENT, self::ID, 3600));
         self::assertSame(2, $this->flood->register(self::EVENT, self::ID, 3600));
         self::assertSame(3, $this->flood->register(self::EVENT, self::ID, 3600));
+    }
+
+    /**
+     * Each attempt is its own row (an INSERT, not a read-modify-write of one shared value), so
+     * two attempts recorded one after another can never overwrite each other — the exact defect
+     * that let a burst of concurrent requests buy more attempts than the configured limit.
+     */
+    public function testEachAttemptIsItsOwnRowSoNoneCanOverwriteAnother(): void
+    {
+        for ($i = 0; $i < 7; ++$i) {
+            $this->flood->register(self::EVENT, self::ID, 3600);
+        }
+
+        $rows = (int) $this->connection->fetchOne('SELECT COUNT(*) FROM cp_flood_hits');
+        self::assertSame(7, $rows, 'One row per register() call, independent of any other call.');
     }
 
     public function testHitsLeaveTheWindowOneByOneAsTimePasses(): void
@@ -178,18 +196,21 @@ final class FloodServiceTest extends TestCase
     }
 
     /**
-     * The identifier must not survive into the cache keyspace in readable form:
-     * e-mail addresses sitting in a shared Redis is a data leak on its own.
+     * The identifier must not survive into the row or the cache keyspace in readable form: an
+     * e-mail address sitting in a shared database or Redis is a data leak on its own.
      */
-    public function testIdentifiersAreHashedIntoTheCacheKey(): void
+    public function testIdentifiersAreHashedEverywhereTheyAreStored(): void
     {
         $this->flood->register(self::EVENT, self::ID, 3600);
         $this->flood->lock(self::EVENT, self::ID, 60);
 
-        $keys = array_keys($this->cache->getValues());
-        self::assertNotSame([], $keys);
+        $keyHash = (string) $this->connection->fetchOne('SELECT key_hash FROM cp_flood_hits LIMIT 1');
+        self::assertStringNotContainsString(self::ID, $keyHash);
+        self::assertStringNotContainsString('example.com', $keyHash);
 
-        foreach ($keys as $key) {
+        $cacheKeys = array_keys($this->cache->getValues());
+        self::assertNotSame([], $cacheKeys);
+        foreach ($cacheKeys as $key) {
             self::assertStringNotContainsString(self::ID, (string) $key);
             self::assertStringNotContainsString('example.com', (string) $key);
         }
@@ -271,16 +292,16 @@ final class FloodServiceTest extends TestCase
     }
 
     #[DataProvider('failModes')]
-    public function testCacheOutageHonoursTheFailOpenFlag(bool $failOpen, bool $expected): void
+    public function testDatabaseOutageHonoursTheFailOpenFlag(bool $failOpen, bool $expected): void
     {
-        $flood = new FloodService(new ExplodingCachePool(), $this->settings);
+        $flood = new FloodService(SecurityTestDatabase::exploding(), $this->cache, $this->settings);
 
         self::assertSame($expected, $flood->isAllowed(self::EVENT, self::ID, 5, 3600, $failOpen));
     }
 
-    public function testCacheOutageDefaultsToFailClosed(): void
+    public function testDatabaseOutageDefaultsToFailClosed(): void
     {
-        $flood = new FloodService(new ExplodingCachePool(), $this->settings);
+        $flood = new FloodService(SecurityTestDatabase::exploding(), $this->cache, $this->settings);
 
         self::assertFalse($flood->isAllowed(self::EVENT, self::ID, 5, 3600));
     }
@@ -292,15 +313,19 @@ final class FloodServiceTest extends TestCase
      */
     public function testASettingsFailureHonoursTheFailOpenFlagInsteadOfRaising(): void
     {
-        $flood = new FloodService(new ArrayAdapter(), new ExplodingSettings());
+        $flood = new FloodService($this->connection, new ArrayAdapter(), new ExplodingSettings());
 
         self::assertTrue($flood->isAllowed(self::EVENT, self::ID, 5, 3600, failOpen: true));
         self::assertFalse($flood->isAllowed(self::EVENT, self::ID, 5, 3600, failOpen: false));
     }
 
-    public function testEveryWriteAndReadSurvivesACacheOutage(): void
+    /**
+     * Total outage of both backends: nothing in the public API may raise, whether the broken
+     * dependency is the attempt counter (database) or the lock (cache).
+     */
+    public function testEveryCallSurvivesATotalOutage(): void
     {
-        $flood = new FloodService(new ExplodingCachePool(), $this->settings);
+        $flood = new FloodService(SecurityTestDatabase::exploding(), new ExplodingCachePool(), $this->settings);
 
         self::assertSame(0, $flood->register(self::EVENT, self::ID, 3600));
         self::assertSame(0, $flood->count(self::EVENT, self::ID, 3600));
@@ -314,21 +339,5 @@ final class FloodServiceTest extends TestCase
         // Kesintiden sonra servis hâlâ cevap veriyor olmalı: sessiz bir bozulma
         // "hata fırlatmadı" ile yetinen bir assertion tarafından yakalanamazdı.
         self::assertSame(0, $flood->count(self::EVENT, self::ID, 3600));
-    }
-
-    public function testCorruptCachePayloadIsIgnoredRatherThanTrusted(): void
-    {
-        // A cache entry from an older format, or a poisoned one: anything that is
-        // not a list of integer timestamps must count as zero hits.
-        $flood = new FloodService(new PoisonedCachePool(['not', 'timestamps', null, 3.5, time()]), $this->settings);
-
-        // Only the one integer timestamp inside the window survives normalisation.
-        self::assertSame(1, $flood->count(self::EVENT, self::ID, 3600));
-
-        $stale = new FloodService(new PoisonedCachePool(['not', 'timestamps', 42]), $this->settings);
-        self::assertSame(0, $stale->count(self::EVENT, self::ID, 3600), 'A timestamp older than the window is pruned.');
-
-        $scalar = new FloodService(new PoisonedCachePool([]), $this->settings);
-        self::assertSame(0, $scalar->count(self::EVENT, self::ID, 3600));
     }
 }

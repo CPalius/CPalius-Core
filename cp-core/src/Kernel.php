@@ -15,6 +15,7 @@ use App\Core\Hook\DependencyInjection\Compiler\HookRegistrationPass;
 use App\Core\Localization\DependencyInjection\Compiler\LocalesPatternPass;
 use App\Core\Menu\DependencyInjection\Compiler\AdminMenuRegistrationPass;
 use App\Core\Module\DependencyInjection\Compiler\ModuleContributionPass;
+use App\Core\Module\DependencyInjection\Compiler\ModuleDoctrineListenerGuardPass;
 use App\Core\Module\DependencyInjection\Compiler\ModuleEventListenerGuardPass;
 use App\Core\Module\DependencyInjection\Compiler\ModuleMigrationsPass;
 use App\Core\Module\ModuleEntityMappingResolver;
@@ -309,6 +310,11 @@ class Kernel extends BaseKernel
         // a later stage than this pass's default TYPE_BEFORE_OPTIMIZATION) so the
         // original module tags are already replaced by the time it reads them.
         $container->addCompilerPass(new ModuleEventListenerGuardPass());
+        // Priority 10, not the default 0: must run before Symfony\Bridge\Doctrine's
+        // RegisterEventListenersAndSubscribersPass (added by DoctrineBundle at the same
+        // TYPE_BEFORE_OPTIMIZATION stage, priority 0) actually wires the tagged services
+        // into Doctrine's EventManager.
+        $container->addCompilerPass(new ModuleDoctrineListenerGuardPass(), priority: 10);
         $container->addCompilerPass(new ApiRegistrationPass());
         $container->addCompilerPass(new CronRegistrationPass());
 

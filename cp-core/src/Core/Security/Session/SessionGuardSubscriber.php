@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Http\Event\LogoutEvent;
 
 /**
@@ -44,6 +45,7 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
         private readonly SettingsRegistry $settings,
         private readonly SecurityEventRecorder $recorder,
         private readonly RoleConfigManager $roleConfigManager,
+        private readonly TokenStorageInterface $tokens,
     ) {
     }
 
@@ -186,6 +188,9 @@ final class SessionGuardSubscriber implements EventSubscriberInterface
         } catch (\Throwable) {
             $session->clear();
         }
+
+        // Without this the firewall writes the token into the new session and the visitor stays signed in.
+        $this->tokens->setToken(null);
 
         try {
             $this->registry->forget($sessionId);

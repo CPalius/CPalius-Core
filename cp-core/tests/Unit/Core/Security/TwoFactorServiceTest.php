@@ -52,7 +52,7 @@ final class TwoFactorServiceTest extends TestCase
             'security.flood_enabled' => true,
         ]);
         $cache = new ArrayAdapter(storeSerialized: false);
-        $this->flood = new FloodService($cache, $this->settings);
+        $this->flood = new FloodService(SecurityTestDatabase::connect(), $cache, $this->settings);
 
         $this->service = new TwoFactorService(
             $this->totp,

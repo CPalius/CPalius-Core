@@ -378,6 +378,12 @@
     .table tr:last-child td:last-child {
         @apply rounded-br-lg;
     }
+    /* Every "text-right" cell across the AACP admin lists is a row-action
+       column (Edit/Delete links and buttons); without this a slightly
+       squeezed column wraps "Düzenle"/"Sil" onto their own lines. */
+    .table td.text-right {
+        @apply whitespace-nowrap;
+    }
 
     /* --- Form --- */
     .form-label {
@@ -656,6 +662,14 @@
     }
     .aacp-widget-toggle {
         @apply absolute end-2 top-2 inline-flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-white/5 font-mono text-fs-sm leading-none text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300;
+    }
+    /* Manual reload for a chart that no longer polls on its own — sits left of the
+       collapse toggle so the two never overlap on the same panel. */
+    .aacp-widget-reload {
+        @apply absolute end-9 top-2 inline-flex h-5 w-5 items-center justify-center rounded border border-white/10 bg-white/5 leading-none text-slate-400 transition hover:border-emerald-400/50 hover:text-emerald-300 disabled:opacity-50;
+    }
+    .aacp-widget-reload svg {
+        @apply h-3 w-3;
     }
     .aacp-cmd-panel-title {
         @apply mb-2 text-[0.65rem] font-semibold uppercase tracking-wide text-slate-500;
@@ -1245,10 +1259,15 @@
         @apply break-words [overflow-wrap:anywhere];
     }
     /* Long values in a narrow column still have to give somewhere; without this
-       a single unbroken token defeats every max-width above it. */
-    .table td,
-    .table th {
+       a single unbroken token defeats every max-width above it. Headers are
+       short, fixed labels and never need this — applying it there let a
+       squeezed column (e.g. a wide actions column next to it) break a short
+       word like "Kullanıcı" into one letter per line. */
+    .table td {
         @apply [overflow-wrap:anywhere];
+    }
+    .table th {
+        @apply whitespace-nowrap;
     }
 }
 

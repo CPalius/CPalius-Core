@@ -24,7 +24,6 @@ const VECTOR_COLORS = ['#F87171', '#FACC15', '#FB923C', '#A78BFA', '#64748B'];
 
 function initAacpDashboard(root) {
     const url = root.dataset.aacpDashboardUrl;
-    const interval = parseInt(root.dataset.aacpDashboardInterval || '4000', 10);
     if (!url) {
         return;
     }
@@ -58,8 +57,6 @@ function initAacpDashboard(root) {
     };
 
     async function refresh() {
-        // A tab nobody is looking at has no use for fresh numbers; it resumes on the next tick after it is shown.
-        if (document.hidden) return;
         try {
             const response = await fetch(url, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -130,11 +127,37 @@ function initAacpDashboard(root) {
         }
     }
 
+    // No more auto-refresh: it used to poll every few seconds from every open tab, and the
+    // native file session handler locks the session file for a request's whole duration
+    // whenever a session is touched — an administrator navigating to another AACP page while
+    // a poll happened to be in flight queued up behind it. One load on open, otherwise only
+    // when the reload button here or on a chart is clicked (reloadAll() below).
     refresh();
-    setInterval(refresh, Number.isFinite(interval) && interval > 0 ? interval : 4000);
+    bindReload(root, 'health', refresh);
 
     initCyberButtons(root);
     initTelemetry(root);
+}
+
+/**
+ * Wires every [data-aacp-reload="key"] button in root to run action() on click, spinning its
+ * icon and disabling it for the request's duration so a slow reload cannot be fired twice.
+ */
+function bindReload(root, key, action) {
+    root.querySelectorAll(`[data-aacp-reload="${key}"]`).forEach((button) => {
+        button.addEventListener('click', async () => {
+            if (button.disabled) return;
+            button.disabled = true;
+            const icon = button.querySelector('svg');
+            icon?.classList.add('animate-spin');
+            try {
+                await action();
+            } finally {
+                icon?.classList.remove('animate-spin');
+                button.disabled = false;
+            }
+        });
+    });
 }
 
 function updatePerformance(root, performance) {
@@ -236,7 +259,7 @@ function parseRowPayload(tr) {
     }
 }
 
-function createFeedRow(row, detailsLabel, securityMode) {
+function createFeedRow(row, detailsLabel, securityMode, sevLabels) {
     const tr = document.createElement('tr');
     tr.dataset.telemetryId = String(row.id);
 
@@ -248,7 +271,10 @@ function createFeedRow(row, detailsLabel, securityMode) {
         const sevTd = document.createElement('td');
         const sev = document.createElement('span');
         sev.className = `aacp-sev ${SEV_CLASS[row.severity] || 'aacp-sev-info'}`;
-        sev.textContent = row.severity || '';
+        // Translated label, never the raw English constant: CSS uppercases this span, and an
+        // untranslated English word uppercased on a Turkish-tagged page turns "i" into "İ"
+        // ("WARNİNG") — a real label, in the page's own language, has no such ambiguity.
+        sev.textContent = (sevLabels && sevLabels[row.severity]) || row.severity || '';
         sevTd.appendChild(sev);
         tr.appendChild(sevTd);
     }
@@ -306,6 +332,12 @@ function initTelemetry(root) {
     const feedUrl = root.dataset.aacpTelemetryUrl;
     const detailsLabel = root.dataset.labelDetails || 'Details';
     const securityMode = root.dataset.telemetryMode === 'security';
+    const sevLabels = {
+        info: root.dataset.labelSevInfo || 'info',
+        warning: root.dataset.labelSevWarning || 'warning',
+        critical: root.dataset.labelSevCritical || 'critical',
+        threat: root.dataset.labelSevThreat || 'threat',
+    };
     if (!feedUrl) {
         return;
     }
@@ -318,7 +350,6 @@ function initTelemetry(root) {
     const vectorCanvas = root.querySelector('[data-telemetry-chart="vectors"]');
     const uniqueEl = root.querySelector('[data-visitor-unique-ips]');
     const viewsEl = root.querySelector('[data-visitor-page-views]');
-    const interval = parseInt(root.dataset.aacpTelemetryInterval || '3000', 10);
     // Server-rendered row budget, so the client trim and the initial
     // render cannot drift apart when one of them is changed.
     const parsedRows = parseInt(root.dataset.aacpTelemetryRows || '', 10);
@@ -406,7 +437,6 @@ function initTelemetry(root) {
     initBanButtons(root);
 
     async function poll() {
-        if (document.hidden) return;
         try {
             const response = await fetch(`${feedUrl}?after_id=${lastId}`, {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -427,7 +457,7 @@ function initTelemetry(root) {
                         return;
                     }
                     lastId = row.id;
-                    body.prepend(createFeedRow(row, detailsLabel, securityMode));
+                    body.prepend(createFeedRow(row, detailsLabel, securityMode, sevLabels));
                 });
                 while (body.querySelectorAll('tr').length > maxRows) {
                     body.lastElementChild.remove();
@@ -469,8 +499,9 @@ function initTelemetry(root) {
         }
     }
 
+    // Same reasoning as initAacpDashboard(): one load on open, otherwise only on reload click.
     poll();
-    setInterval(poll, Number.isFinite(interval) && interval > 0 ? interval : 3000);
+    bindReload(root, 'telemetry', poll);
 }
 
 function vectorChartData(vectors) {

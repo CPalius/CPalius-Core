@@ -84,7 +84,14 @@ final class ForumUnreadService
 
             $activity = $topic->getLastPostDate() ?? $topic->getUpdatedAt();
             $floor = $views[$id] ?? null;
-            $sectionId = $topic->getSection()->getId();
+            // A topic whose section's lazy reference cannot be resolved (seen in production: a
+            // handful of topics a moment after their section was removed) must only drop the
+            // per-section read marker, not crash the whole unread count for every topic in the list.
+            try {
+                $sectionId = $topic->getSection()->getId();
+            } catch (\Throwable) {
+                $sectionId = null;
+            }
             $sectionMark = $sectionId !== null ? ($bySection[$sectionId] ?? null) : null;
 
             foreach ([$global, $sectionMark] as $marker) {

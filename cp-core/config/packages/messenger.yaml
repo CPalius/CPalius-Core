@@ -2,6 +2,19 @@ framework:
     messenger:
         failure_transport: failed
 
+        # The default serializer (messenger.transport.native_php_serializer) stores PHP's native
+        # serialize() output in the Doctrine transport's "body" column. Symfony itself signs that
+        # payload (HMAC over kernel.secret) only for its OWN internal control messages — e.g.
+        # RunCommandMessage, which runs an arbitrary console command — never for an app's own
+        # message classes. Our async transport is a database table: anything that can write a row
+        # there (a second-order SQL injection elsewhere, a restored backup, a compromised
+        # lower-privilege DB account) would otherwise reach unserialize() unverified, which is
+        # PHP object injection — a real path to RCE through whatever gadget classes happen to be
+        # autoloaded, not merely "bad data". JSON cannot instantiate an object by itself, so the
+        # same tampering can corrupt a queued job at worst.
+        serializer:
+            default_serializer: messenger.transport.symfony_serializer
+
         transports:
             # Durable Doctrine transport — shared hosting friendly (no Redis).
             # Cron (cpalius.messenger.consume) or `messenger:consume async` drains it.
