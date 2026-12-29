@@ -80,6 +80,7 @@ final class ProtectedPaths
         '.env.example',
         'LICENSE',
         'index.php',
+        'cron.php',
         '.htaccess',
     ];
 

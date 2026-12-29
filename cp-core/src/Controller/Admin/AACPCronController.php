@@ -143,7 +143,7 @@ final class AACPCronController
             // literal single quote rather than escapeshellarg(), which would
             // follow *this* machine's shell — the line is pasted on the server.
             'crontab' => sprintf("*/5 * * * * curl -fsS -X POST -H 'Authorization: Bearer %s' '%s' > /dev/null 2>&1", $this->cronToken, $url),
-            'cli' => 'php cp-core/bin/console cp:cron:run',
+            'cli' => sprintf('php %s/cron.php > /dev/null 2>&1', \dirname(__DIR__, 4)),
         ];
     }
 

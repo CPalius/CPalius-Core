@@ -18,6 +18,14 @@
         <twig:cp:card title="{{ 'aacp.cron.endpoint.heading'|trans }}">
             <p class="text-fs-sm !text-slate-400">{{ 'aacp.cron.endpoint.intro'|trans }}</p>
 
+            <div class="mt-sp-sm">
+                <label class="mb-1 block text-fs-xs font-semibold uppercase tracking-wide !text-slate-500">
+                    {{ 'aacp.cron.endpoint.cli_label'|trans }}
+                </label>
+                <pre class="w-full select-all overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300">{{ endpoint.cli }}</pre>
+                <p class="mt-1 text-fs-xs !text-slate-500">{{ 'aacp.cron.endpoint.cli_hint'|trans }}</p>
+            </div>
+
             {% if endpoint.configured %}
                 <div class="mt-sp-sm space-y-sp-sm">
                     <div>
@@ -50,19 +58,6 @@
                         <p class="mt-1 text-fs-xs !text-slate-500">{{ 'aacp.cron.endpoint.crontab_hint'|trans }}</p>
                     </div>
 
-                    <div>
-                        <label class="mb-1 block text-fs-xs font-semibold uppercase tracking-wide !text-slate-500">
-                            {{ 'aacp.cron.endpoint.cli_label'|trans }}
-                        </label>
-                        <div class="flex items-start gap-2">
-                            <pre class="w-full overflow-auto rounded-lg bg-dark-1 p-sp-sm font-mono text-fs-xs !text-slate-300"
-                                 data-cron-secret
-                                 data-masked="{{ endpoint.cli|replace({(endpoint.token): masked}) }}"
-                                 data-full="{{ endpoint.cli }}">{{ endpoint.cli|replace({(endpoint.token): masked}) }}</pre>
-                            <button type="button" class="btn btn-secondary shrink-0" data-cron-reveal>{{ 'aacp.cron.endpoint.reveal'|trans }}</button>
-                            <button type="button" class="btn btn-secondary shrink-0" data-cron-copy data-cron-copy-full>{{ 'aacp.cron.endpoint.copy'|trans }}</button>
-                        </div>
-                    </div>
                 </div>
             {% else %}
                 <div class="mt-sp-sm rounded-lg border border-warning-500/40 bg-warning-500/10 p-sp-sm text-fs-sm !text-warning-200">
@@ -146,11 +141,7 @@
                                 {% endif %}
                             </td>
                             <td class="text-fs-xs !text-slate-500" data-cron-last-run>
-                                {% if task.codeBased %}
-                                    {{ 'aacp.cron.not_tracked'|trans }}
-                                {% else %}
-                                    {{ task.lastRunAt ? task.lastRunAt|date('d.m.Y H:i') : 'aacp.cron.never_run'|trans }}
-                                {% endif %}
+                                {{ task.lastRunAt ? task.lastRunAt|date('d.m.Y H:i') : 'aacp.cron.never_run'|trans }}
                             </td>
                             <td>
                                 <twig:cp:badge status="{{ task.active ? 'active' : 'inactive' }}" />
