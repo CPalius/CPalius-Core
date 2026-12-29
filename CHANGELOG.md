@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.4 - 2026-12-29
+
+Cron: a single `cron.php` command for hosting panels, shown first on the cron page; code tasks now show their real last run instead of "Not tracked".
+
 ## 2.8.3 - 2026-12-28
 
 AACP fixes: the dashboard no longer reports healthy when scheduled tasks have not run for a day; "update available" notifications are removed once that version is installed; the panel profile page is no longer shown to accounts without panel access; corrected a translation counter label and an over-long menu name.
