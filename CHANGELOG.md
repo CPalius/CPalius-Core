@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.5 - 2026-12-30
+
+Security: updated egulias/email-validator 4.0.7, masterminds/html5 2.15.1, league/commonmark 2.12.1 and nette/utils 4.1.7. Cron page: "Run now" output scrolls into view and reports the HTTP status on failure; a warning when cron.php is missing; the URL method is folded away.
+
 ## 2.8.4 - 2026-12-29
 
 Cron: a single `cron.php` command for hosting panels, shown first on the cron page; code tasks now show their real last run instead of "Not tracked".

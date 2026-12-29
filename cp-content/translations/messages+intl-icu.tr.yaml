@@ -1112,6 +1112,8 @@ aacp.cron.endpoint.crontab_label: "Alternatif: adresi çağıran crontab satır�
 aacp.cron.endpoint.crontab_hint: "Beş dakikada bir çağırmak yeterlidir; hangi görevin ne zaman çalışacağını aşağıdaki tablo belirler. Bu satır token içerir, crontab dosyanızı gizli tutun."
 aacp.cron.endpoint.cli_label: "Cron komutu (önerilen)"
 aacp.cron.endpoint.cli_hint: "Hosting panelinizin zamanlanmış görev ekranına bu komutu 5 dakikada bir çalışacak şekilde ekleyin. Tek dosya tüm görevleri çalıştırır. Panel PHP sürümü soruyorsa 8.4 seçin, gerekirse \"php\" yerine tam yolunu yazın."
+aacp.cron.endpoint.cli_missing: "cron.php dosyası sitede bulunamadı. Sistem güncellemesini yeniden çalıştırın ya da dosyayı paketten sitenin ana dizinine kopyalayın."
+aacp.cron.endpoint.alternative: "PHP dosyası çalıştıramayan hosting için alternatif: adres ile çağırma"
 aacp.cron.endpoint.copy: "Kopyala"
 aacp.cron.endpoint.copied: "Kopyalandı"
 aacp.cron.endpoint.reveal: "Göster"

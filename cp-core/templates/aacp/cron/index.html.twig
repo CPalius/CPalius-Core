@@ -26,7 +26,15 @@
                 <p class="mt-1 text-fs-xs !text-slate-500">{{ 'aacp.cron.endpoint.cli_hint'|trans }}</p>
             </div>
 
+            {% if not endpoint.cliExists %}
+                <div class="mt-sp-sm rounded-lg border border-warning-500/40 bg-warning-500/10 p-sp-sm text-fs-sm !text-warning-200">
+                    {{ 'aacp.cron.endpoint.cli_missing'|trans }}
+                </div>
+            {% endif %}
+
             {% if endpoint.configured %}
+                <details class="mt-sp-sm">
+                <summary class="cursor-pointer text-fs-sm !text-slate-400">{{ 'aacp.cron.endpoint.alternative'|trans }}</summary>
                 <div class="mt-sp-sm space-y-sp-sm">
                     <div>
                         <label class="mb-1 block text-fs-xs font-semibold uppercase tracking-wide !text-slate-500">
@@ -59,6 +67,7 @@
                     </div>
 
                 </div>
+                </details>
             {% else %}
                 <div class="mt-sp-sm rounded-lg border border-warning-500/40 bg-warning-500/10 p-sp-sm text-fs-sm !text-warning-200">
                     {{ 'aacp.cron.endpoint.token_missing'|trans }}
@@ -252,6 +261,8 @@
                     const originalText = button.textContent;
                     button.textContent = runningLabel;
                     consoleEl.textContent = executingLabel + ' ' + (type === 'code' ? jobName : ('#' + id)) + ' ...';
+                    // The console sits below the table: without this the click looks like it did nothing.
+                    consoleEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
                     const body = new URLSearchParams();
                     body.set('_token', csrfToken);
@@ -267,7 +278,10 @@
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                         body: body.toString(),
                     })
-                        .then(function (response) { return response.json(); })
+                        .then(function (response) {
+                            // A job that outlives the web server's timeout comes back as an HTML error page.
+                            return response.json().catch(function () { throw new Error('HTTP ' + response.status); });
+                        })
                         .then(function (data) {
                             consoleEl.textContent = (data.success ? '[' + successLabel + ']\n' : '[' + failureLabel + ']\n') + (data.output || noOutputLabel);
                             if (data.lastRunAt && row) {
