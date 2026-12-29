@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /**
  * The one file to hand to a hosting panel's cron, every five minutes: runs every due task
- * (core and modules), same as `cp-core/bin/console cp:cron:run`. Command line only.
+ * (core and modules), same as `cp-core/bin/console cp:cron:run`. Command line only:
+ * a web request gets a 404 and runs nothing.
  */
 if (!\in_array(PHP_SAPI, ['cli', 'phpdbg'], true)) {
     http_response_code(404);

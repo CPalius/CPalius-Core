@@ -126,7 +126,7 @@ final class AACPCronController
      * ran and nobody could see why. An empty CRON_TOKEN disables the endpoint
      * outright, which the screen has to say rather than print a URL that 401s.
      *
-     * @return array{configured: bool, url: string, token: string, crontab: string, cli: string}
+     * @return array{configured: bool, url: string, token: string, crontab: string, cli: string, cliExists: bool}
      */
     private function buildEndpointInfo(): array
     {
@@ -144,6 +144,7 @@ final class AACPCronController
             // follow *this* machine's shell — the line is pasted on the server.
             'crontab' => sprintf("*/5 * * * * curl -fsS -X POST -H 'Authorization: Bearer %s' '%s' > /dev/null 2>&1", $this->cronToken, $url),
             'cli' => sprintf('php %s/cron.php > /dev/null 2>&1', \dirname(__DIR__, 4)),
+            'cliExists' => is_file(\dirname(__DIR__, 4).'/cron.php'),
         ];
     }
 
