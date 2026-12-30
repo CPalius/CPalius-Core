@@ -361,56 +361,6 @@ final class AACPController
      * Lists all plugins (including inactive) so admins can re-enable them.
      * Toggle states come from PluginToggleRepository::findAllStates().
      */
-    #[Route('/aacp/plugins', name: 'aacp_plugins', methods: ['GET'])]
-    #[CpAdminMenu(label: 'aacp.menu.module_plugins', icon: 'heroicons:squares-plus', panel: 'aacp', priority: 3, capability: 'system.module.manage', parent: 'aacp_modules')]
-    #[IsGranted('system.module.manage')]
-    public function plugins(): Response
-    {
-        $states = $this->pluginToggleRepository->findAllStates();
-
-        $plugins = [];
-        foreach ($this->pluginRegistry->getAllPlugins() as $plugin) {
-            $plugins[] = [
-                'name' => $plugin->getName(),
-                'label' => $plugin->getLabel(),
-                'active' => $states[$plugin->getName()] ?? true,
-            ];
-        }
-
-        $html = $this->twig->render('aacp/plugins.html.twig', [
-            'plugins' => $plugins,
-            'csrf_token' => $this->csrfTokenManager->getToken('aacp_module_deactivate')->getValue(),
-        ]);
-
-        return new Response($html);
-    }
-
-    /**
-     * AJAX toggle for one plugin; shares CSRF token id aacp_module_deactivate.
-     */
-    #[Route('/aacp/plugins/{name}/toggle', name: 'aacp_plugin_toggle', methods: ['POST'])]
-    #[IsGranted('system.module.manage')]
-    public function togglePlugin(string $name, Request $request): JsonResponse
-    {
-        $submittedToken = (string) $request->request->get('_token');
-        if (!$this->csrfTokenManager->isTokenValid(new CsrfToken('aacp_module_deactivate', $submittedToken))) {
-            return new JsonResponse(['success' => false, 'message' => $this->translator->trans('aacp.system.invalid_csrf')], 400);
-        }
-
-        $plugin = $this->pluginRegistry->getPlugin($name);
-        if (!$plugin instanceof PluginInterface) {
-            return new JsonResponse(['success' => false, 'message' => $this->translator->trans('aacp.system.plugin_not_found')], 404);
-        }
-
-        $currentStates = $this->pluginToggleRepository->findAllStates();
-        $newActiveState = !($currentStates[$name] ?? true);
-
-        $this->pluginToggleRepository->setActive($name, $newActiveState);
-        $this->entityManager->flush();
-
-        return new JsonResponse(['success' => true, 'active' => $newActiveState]);
-    }
-
     #[Route('/aacp/quarantine', name: 'aacp_quarantine', methods: ['GET'])]
     #[CpAdminMenu(label: 'aacp.menu.quarantine', icon: 'heroicons:shield-exclamation', panel: 'aacp', priority: 23, capability: 'system.module.manage', parent: 'aacp_hub_system')]
     #[IsGranted('system.module.manage')]

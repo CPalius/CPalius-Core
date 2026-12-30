@@ -8,6 +8,23 @@
     {% set canStart = blockers is empty and not running and not parked %}
     <div class="mb-sp-sm flex flex-wrap items-center justify-between gap-sp-xs">
         <a href="{{ path('aacp_sysupdate_notes') }}" class="btn btn-outline-primary btn-sm">{{ 'sysupdate.notes'|trans }}</a>
+        <details class="relative">
+            <summary class="btn btn-outline-primary btn-sm cursor-pointer">{{ 'sysupdate.advanced'|trans }}</summary>
+            <div class="absolute right-0 z-20 mt-1 w-[22rem] max-w-[90vw] rounded-lg border border-white/10 bg-dark-2 p-sp-sm shadow-xl">
+                <h3 class="mb-sp-xs text-fs-sm">{{ 'aacp.version.channel.title'|trans }}</h3>
+                <form method="post" action="{{ path('aacp_sysupdate_channel') }}" class="grid gap-sp-xs">
+                    <input type="hidden" name="_token" value="{{ token }}">
+                    <label class="text-fs-xs" for="channel-name">{{ 'aacp.version.channel.name'|trans }}</label>
+                    <input id="channel-name" name="channel" class="form-control" maxlength="64" autocomplete="off" value="{{ channel }}" placeholder="{{ 'aacp.version.channel.placeholder'|trans|e('html_attr') }}">
+                    <label class="text-fs-xs" for="channel-url">{{ 'aacp.version.channel.url'|trans }}</label>
+                    <input id="channel-url" name="channel_url" class="form-control" maxlength="200" autocomplete="off" value="{{ channelUrl }}" placeholder="https://updateserver.comez.dev/CPalius/">
+                    <label class="text-fs-xs" for="channel-key">{{ 'aacp.version.channel.key'|trans }}</label>
+                    <input id="channel-key" name="channel_key" class="form-control font-mono" autocomplete="off" value="{{ channelKey }}" placeholder="{{ 'aacp.version.channel.key_placeholder'|trans|e('html_attr') }}">
+                    <div><button type="submit" class="btn btn-outline-primary" {{ running ? 'disabled' : '' }}>{{ 'aacp.version.channel.save'|trans }}</button></div>
+                </form>
+                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'aacp.version.channel.hint'|trans }}</p>
+            </div>
+        </details>
     </div>
 
     <div class="grid gap-sp-md md:grid-cols-2">
@@ -68,21 +85,6 @@
                     {% endif %}
                 </div>
                 <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'sysupdate.maintenance_note'|trans }}</p>
-            </twig:cp:card>
-
-            {# ---- Private channel (modules and themes only) ---- #}
-            <twig:cp:card title="{{ 'aacp.version.channel.title'|trans }}">
-                <form method="post" action="{{ path('aacp_sysupdate_channel') }}" class="grid gap-sp-xs">
-                    <input type="hidden" name="_token" value="{{ token }}">
-                    <label class="text-fs-xs" for="channel-name">{{ 'aacp.version.channel.name'|trans }}</label>
-                    <input id="channel-name" name="channel" class="form-control" maxlength="64" autocomplete="off" value="{{ channel }}" placeholder="{{ 'aacp.version.channel.placeholder'|trans|e('html_attr') }}">
-                    <label class="text-fs-xs" for="channel-url">{{ 'aacp.version.channel.url'|trans }}</label>
-                    <input id="channel-url" name="channel_url" class="form-control" maxlength="200" autocomplete="off" value="{{ channelUrl }}" placeholder="https://updateserver.comez.dev/CPalius/">
-                    <label class="text-fs-xs" for="channel-key">{{ 'aacp.version.channel.key'|trans }}</label>
-                    <input id="channel-key" name="channel_key" class="form-control font-mono" autocomplete="off" value="{{ channelKey }}" placeholder="{{ 'aacp.version.channel.key_placeholder'|trans|e('html_attr') }}">
-                    <div><button type="submit" class="btn btn-outline-primary" {{ running ? 'disabled' : '' }}>{{ 'aacp.version.channel.save'|trans }}</button></div>
-                </form>
-                <p class="mt-sp-xs text-fs-xs !text-slate-500">{{ 'aacp.version.channel.hint'|trans }}</p>
             </twig:cp:card>
 
             {# ---- Database ---- #}

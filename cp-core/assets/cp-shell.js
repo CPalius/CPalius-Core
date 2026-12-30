@@ -89,12 +89,23 @@ function initDropdownMenus() {
 
 function initToastAutoDismiss() {
     document.querySelectorAll('[data-toast-stack] .toast').forEach((toast) => {
-        // Toasts carrying a link get longer so the link can actually be clicked.
-        window.setTimeout(() => {
+        const close = () => {
             toast.style.transition = 'opacity 300ms ease';
             toast.style.opacity = '0';
             window.setTimeout(() => toast.remove(), 320);
-        }, toast.querySelector('a') ? 12000 : 5000);
+        };
+        toast.querySelector('[data-toast-close]')?.addEventListener('click', close);
+
+        // An error or warning with a close button stays until it is read.
+        if (toast.querySelector('[data-toast-close]') && !toast.classList.contains('toast-success')) {
+            return;
+        }
+
+        // Toasts carrying a link get longer so the link can actually be clicked; hovering keeps them.
+        const delay = toast.querySelector('a') ? 12000 : 6000;
+        let timer = window.setTimeout(close, delay);
+        toast.addEventListener('mouseenter', () => window.clearTimeout(timer));
+        toast.addEventListener('mouseleave', () => { timer = window.setTimeout(close, delay); });
     });
 }
 

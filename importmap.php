@@ -28,10 +28,6 @@ $core = [
     '@kurkle/color' => [
         'version' => '0.3.4',
     ],
-    'aacp-plugins' => [
-        'path' => './cp-core/assets/aacp-plugins.js',
-        'entrypoint' => true,
-    ],
     'aacp-cache-rebuild' => [
         'path' => './cp-core/assets/aacp-cache-rebuild.js',
         'entrypoint' => true,

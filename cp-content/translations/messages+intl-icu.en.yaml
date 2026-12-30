@@ -3889,3 +3889,8 @@ aacp.languages.error.last_interface: "At least one interface language has to sta
 settings.core.content_language_mode: "Content across languages"
 settings.content_language_mode.shared: "One forum and blog for all languages"
 settings.content_language_mode.separate: "A separate edition per language"
+aacp.store.price.label: "Price"
+aacp.store.price.free: "Free"
+aacp.store.price.paid: "Paid"
+aacp.store.price.all: "All"
+sysupdate.advanced: "Advanced settings"
