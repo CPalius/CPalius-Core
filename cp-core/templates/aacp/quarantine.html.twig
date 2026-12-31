@@ -43,6 +43,10 @@
             {% if logEntries is empty %}
                 <p class="card-body text-fs-sm text-slate-500">{{ 'aacp.quarantine.log_empty'|trans }}</p>
             {% else %}
+                <form method="post" action="{{ path('aacp_quarantine_clear') }}" class="card-body flex justify-end" onsubmit="return confirm('{{ 'aacp.quarantine.clear_confirm'|trans|e('js') }}')">
+                    <input type="hidden" name="_token" value="{{ csrf_token('aacp_quarantine_clear') }}">
+                    <button type="submit" class="btn btn-sm btn-danger">{{ 'aacp.quarantine.clear'|trans }}</button>
+                </form>
                 <ul class="divide-y divide-white/10 font-mono text-fs-xs">
                     {% for line in logEntries %}
                         <li class="px-sp-sm py-2.5 text-slate-400 break-words">{{ line }}</li>
