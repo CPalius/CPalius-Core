@@ -11,11 +11,11 @@
 {% set menuId = dark|default(false) ? 'aacp-notification-menu' : 'studio-notification-menu' %}
 <div class="dropdown shrink-0">
     <button type="button" data-dropdown-trigger="{{ menuId }}"
-            class="relative {{ dark|default(false) ? 'header-icon-btn !bg-dark-1 !text-slate-300 hover:!bg-white/5' : 'flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-300 text-neutral-500 transition hover:border-primary-600 hover:text-primary-600' }}"
+            class="cp-bell {{ dark|default(false) ? 'header-icon-btn !bg-dark-1 !text-slate-300 hover:!bg-white/5' : 'flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-300 text-neutral-500 transition hover:border-primary-600 hover:text-primary-600' }}"
             title="{{ 'aacp.layout.header.notifications'|trans }}">
         <twig:ux:icon name="tabler:bell" class="h-5 w-5" />
         {% if bell.badge > 0 %}
-            <span class="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger-600 px-1 text-[10px] font-semibold leading-none text-white">{{ bell.badge > 99 ? '99+' : bell.badge }}</span>
+            <span class="cp-bell-badge">{{ bell.badge > 99 ? '99+' : bell.badge }}</span>
         {% endif %}
     </button>
     <div id="{{ menuId }}" class="dropdown-menu {{ dark|default(false) ? '!bg-dark-2 !border !border-white/10' : '' }} end-0 !w-80">

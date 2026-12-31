@@ -162,11 +162,16 @@
                     </div>
                 </div>
 
-                <div class="pointer-events-none fixed right-sp-md top-[5.25rem] z-40 flex flex-col gap-2" data-toast-stack>
+                <div class="cp-toasts" data-toast-stack aria-live="polite">
                     {% for label, messages in app.flashes %}
+                        {% set kind = 'error' in label or 'danger' in label ? 'error' : ('warning' in label ? 'warning' : 'success') %}
                         {% for message in messages %}
-                            <div class="toast {{ label == 'error' ? 'toast-error !border-danger-500/40 !bg-danger-500/10 !text-danger-300' : 'toast-success !border-success-500/40 !bg-success-500/10 !text-success-300' }}">
-                                {{ message }}
+                            <div class="toast toast-{{ kind }}" role="{{ kind == 'success' ? 'status' : 'alert' }}">
+                                <twig:ux:icon name="{{ kind == 'success' ? 'tabler:check' : 'tabler:alert-triangle' }}" class="h-5 w-5 shrink-0" />
+                                <span class="min-w-0 grow break-words">{{ message }}</span>
+                                <button type="button" class="cp-toast-close" data-toast-close aria-label="{{ 'studio.layout.clear_cache_modal.close'|trans }}">
+                                    <twig:ux:icon name="tabler:x" class="h-4 w-4" />
+                                </button>
                             </div>
                         {% endfor %}
                     {% endfor %}

@@ -75,6 +75,7 @@ final class AACPStoreController extends AbstractController
         $tab = \in_array($request->query->getString('type'), ['all', 'modules', 'themes', 'addons', 'updates'], true) ? $request->query->getString('type') : $defaultTab;
         $show = \in_array($request->query->getString('show'), ['all', 'installed', 'available'], true) ? $request->query->getString('show') : 'all';
         $q = mb_strtolower(trim($request->query->getString('q')));
+        $price = \in_array($request->query->getString('price'), ['free', 'paid', 'all'], true) ? $request->query->getString('price') : 'free';
 
         $entries = match ($tab) {
             'modules' => $this->catalogue->entries('modules'),
@@ -85,6 +86,13 @@ final class AACPStoreController extends AbstractController
 
         if ($tab === 'updates') {
             $entries = array_filter($entries, static fn (array $e): bool => $e['status'] === 'update');
+        }
+
+        // What is already installed (and pending updates) is never hidden by the price default.
+        if ($price === 'paid') {
+            $entries = array_filter($entries, static fn (array $e): bool => !$e['free']);
+        } elseif ($price === 'free' && $tab !== 'updates') {
+            $entries = array_filter($entries, static fn (array $e): bool => $e['free'] || $e['state'] !== 'not_installed');
         }
 
         if ($show === 'installed') {
@@ -102,6 +110,7 @@ final class AACPStoreController extends AbstractController
         return $this->render('aacp/store/index.html.twig', [
             'tab' => $tab,
             'show' => $show,
+            'price' => $price,
             'q' => $request->query->getString('q'),
             'entries' => $entries,
             'updateCount' => $this->catalogue->updateCount(),

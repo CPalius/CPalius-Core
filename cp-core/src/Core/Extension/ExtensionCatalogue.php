@@ -343,6 +343,7 @@ final class ExtensionCatalogue
                 'released_at' => '',
                 'notes' => '',
                 'local_only' => true,
+                'advisories' => [],
                 'screenshot' => $this->screenshotPath($type, $name) !== null,
             ] + ($type === 'addons' ? [
                 'permissions' => (array) ($info['addon']['permissions'] ?? []),

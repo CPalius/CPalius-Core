@@ -23,7 +23,7 @@
         <div class="flex flex-wrap items-center justify-between gap-sp-xs">
             <nav class="flex flex-wrap gap-2 text-fs-sm" aria-label="{{ 'aacp.store.header'|trans }}">
                 {% for key in ['all', 'modules', 'themes', 'addons', 'updates'] %}
-                    <a href="{{ path('aacp_store', {type: key, show: show, q: q}) }}"
+                    <a href="{{ path('aacp_store', {type: key, show: show, price: price, q: q}) }}"
                        class="rounded-full border px-3 py-1 {{ tab == key ? '!border-primary-500 !text-primary-300' : '!border-white/10 !text-slate-300 hover:!bg-white/5' }}">
                         {{ ('aacp.store.tab.' ~ key)|trans }}{% if key == 'updates' and updateCount > 0 %} <span class="ml-1 rounded-full bg-warning-500/20 px-2 text-fs-xs !text-warning-300">{{ updateCount }}</span>{% endif %}
                     </a>
@@ -36,6 +36,11 @@
                     <select name="show" class="form-select !w-40 !bg-dark-1 !border-white/10 !text-slate-200" data-store-show>
                         {% for key in ['all', 'installed', 'available'] %}
                             <option value="{{ key }}" {{ show == key ? 'selected' }}>{{ ('aacp.store.show.' ~ key)|trans }}</option>
+                        {% endfor %}
+                    </select>
+                    <select name="price" class="form-select !w-36 !bg-dark-1 !border-white/10 !text-slate-200" aria-label="{{ 'aacp.store.price.label'|trans }}" data-store-show>
+                        {% for key in ['free', 'paid', 'all'] %}
+                            <option value="{{ key }}" {{ price == key ? 'selected' }}>{{ ('aacp.store.price.' ~ key)|trans }}</option>
                         {% endfor %}
                     </select>
                     <input type="search" name="q" value="{{ q }}" placeholder="{{ 'aacp.store.search'|trans }}" class="form-control !w-64 !bg-dark-1 !border-white/10 !text-slate-200">
