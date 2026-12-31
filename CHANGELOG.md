@@ -2,6 +2,10 @@
 
 One line per release, generated from the release feed. Full notes: https://github.com/CPalius/CPalius-Core/releases
 
+## 2.8.7 - 2026-12-31
+
+Logs: every file under var/log keeps 30 days and at most 25 MB; deprecation notices are not written in production; "Clear log" button on the quarantine page.
+
 ## 2.8.6 - 2026-12-31
 
 Time: the site time zone setting now applies to web requests and CLI/cron alike. AACP: opaque notifications in the bottom corner (errors stay until closed, and are no longer shown as success), notification count above the bell, price filter in the module store (free by default), private channel moved under "Advanced settings", the unused "module plugins" screen removed.

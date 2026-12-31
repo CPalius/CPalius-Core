@@ -378,6 +378,24 @@ final class AACPController
         return new Response($html);
     }
 
+    #[Route('/aacp/quarantine/clear', name: 'aacp_quarantine_clear', methods: ['POST'])]
+    #[IsGranted('system.module.manage')]
+    public function clearQuarantineLog(Request $request): RedirectResponse
+    {
+        if (!$this->csrfTokenManager->isTokenValid(new CsrfToken('aacp_quarantine_clear', (string) $request->request->get('_token')))) {
+            throw new BadRequestHttpException($this->translator->trans('aacp.system.invalid_csrf'));
+        }
+
+        $logFile = $this->projectDir.'/cp-core/var/log/module_quarantine.log';
+        $cleared = !is_file($logFile) || @file_put_contents($logFile, '', \LOCK_EX) !== false;
+        $request->getSession()->getFlashBag()->add(
+            $cleared ? 'success' : 'error',
+            $this->translator->trans($cleared ? 'aacp.quarantine.cleared' : 'aacp.quarantine.clear_failed'),
+        );
+
+        return new RedirectResponse('/aacp/quarantine');
+    }
+
     /** Legacy route: module settings live on the System Settings Modules tab. */
     #[Route('/aacp/settings/modules', name: 'aacp_settings_modules', methods: ['GET'])]
     #[IsGranted('system.settings.manage')]

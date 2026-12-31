@@ -52,6 +52,7 @@ when@prod:
                 channels: ["!deprecation"]
                 buffer_size: 50
             nested:
+                # Size and age are bounded by the logging.trim_files cron task, like every file in var/log.
                 type: stream
                 # php://stderr is closed under web SAPIs and the installer, which turns every log call
                 # into "Bad file descriptor" and hides the real error behind it.
@@ -61,12 +62,8 @@ when@prod:
             console:
                 type: console
                 process_psr_3_messages: false
-                channels: ["!event", "!doctrine"]
-            deprecation:
-                type: stream
-                channels: [deprecation]
-                path: "%kernel.logs_dir%/deprecation.log"
-                formatter: monolog.formatter.json
+                channels: ["!event", "!doctrine", "!deprecation"]
+            # No handler for deprecations in production: thousands a day, useful only to developers (dev.log).
             cp_db:
                 type: service
                 id: App\Core\Logging\Monolog\DoctrineLogHandler
